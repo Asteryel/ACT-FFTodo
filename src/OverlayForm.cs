@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -86,6 +86,7 @@ namespace FFTodo
             }
         }
         private bool alarmPanelVisible;
+        private string lastEtText = "";
         private bool shown = true;          // 호스트가 원하는 표시 여부 (설정 + 게임 활성 여부)
         private bool folding;               // 접기/펴기 애니메이션 중
         private Rectangle lastHoverRect = Rectangle.Empty;
@@ -401,6 +402,7 @@ namespace FFTodo
         {
             bool flashing = DateTime.Now < fateFlashUntil.AddSeconds(1) || fate.Active.Values.Any(f => f.IsNew) || (alarms != null && alarms.AnyRinging);
             if (alarmPanelVisible && Visible && !flashing) Invalidate(); // 남은 시간 갱신
+            else if (S.ShowEt && Visible && !flashing && EorzeaTime.Format(DateTime.Now) != lastEtText) Invalidate(); // ET 분 바뀜
             if (flashing || DateTime.Now.Second == 0)
             {
                 if (Visible) Invalidate();
@@ -459,7 +461,14 @@ namespace FFTodo
             DrawButton(g, foldBtnRect, "－", fSmallBold, Color.FromArgb(68, 68, 68), CText);
             using (var p = new Pen(Color.FromArgb(sa, 90, 90, 90), 4)) g.DrawLine(p, sliderRect.X + 5, ty, sliderRect.Right - 5, ty);
             using (var b = new SolidBrush(Color.FromArgb(sa, CGold))) g.FillEllipse(b, thumbX - 6, ty - 6, 12, 12);
-            if (DateTime.Now < fateFlashUntil && (DateTime.Now.Millisecond < 500))
+            bool flashOn = DateTime.Now < fateFlashUntil && DateTime.Now.Millisecond < 500;
+            if (!flashOn && S.ShowEt && !(DateTime.Now < fateFlashUntil))
+            {
+                lastEtText = EorzeaTime.Format(DateTime.Now);
+                TextRenderer.DrawText(g, "ET " + lastEtText, fSmall, new Rectangle(foldBtnRect.Right + 6, 4, sliderRect.X - foldBtnRect.Right - 8, 20),
+                    Color.FromArgb(170, 190, 220), TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+            }
+            if (flashOn)
                 TextRenderer.DrawText(g, flashText, fSmallBold, new Rectangle(foldBtnRect.Right + 6, 4, sliderRect.X - foldBtnRect.Right - 8, 20), COrange,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
 
@@ -890,17 +899,20 @@ namespace FFTodo
 
         // ================= 알람 칸 =================
         private int AlarmRowH => fSmall.Height + 12;
-        private int AlarmHeadH => fSmall.Height + 10;
+        private int AlarmToggleH => fSmall.Height + 4;
+
+        private bool AlarmCanToggle(int count) => count > store.Cfg.AlarmPanelCount || store.Cfg.AlarmPanelExpanded;
 
         private int AlarmPanelHeight(List<AlarmView> views, int availH, out int shown)
         {
             shown = 0;
             if (views.Count == 0) return 0;
             var cfg = store.Cfg;
+            int toggle = AlarmCanToggle(views.Count) ? AlarmToggleH : 0;
             int want = cfg.AlarmPanelExpanded ? views.Count : Math.Min(views.Count, cfg.AlarmPanelCount);
-            int maxRows = Math.Max(1, (int)((availH * 0.6 - AlarmHeadH - 8) / AlarmRowH));
+            int maxRows = Math.Max(1, (int)((availH * 0.6 - toggle - 8) / AlarmRowH));
             shown = Math.Max(1, Math.Min(want, maxRows));
-            return AlarmHeadH + shown * AlarmRowH + 6;
+            return 4 + shown * AlarmRowH + toggle + 4;
         }
 
         private void DrawAlarmPanel(Graphics g, Rectangle box, List<AlarmView> views, int shown)
@@ -909,27 +921,20 @@ namespace FFTodo
             using (var b = new SolidBrush(CSection)) FillRound(g, b, box, 7);
             using (var p = new Pen(CBorder)) DrawRound(g, p, box, 7);
 
-            // 헤더: ⏰ 알람  ·  오른쪽에 펼치기/접기
-            int x = box.X + 10, y = box.Y + 4;
-            int isz = fSmall.Height + 2;
-            Icons.Draw(g, Icons.Get("alarm"), new Rectangle(x, y + (AlarmHeadH - 4 - isz) / 2, isz, isz));
-            TextRenderer.DrawText(g, "알람", fSmallBold, new Rectangle(x + isz + 5, y, 80, AlarmHeadH - 4), CGold, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            bool canToggle = views.Count > cfg.AlarmPanelCount || cfg.AlarmPanelExpanded;
-            if (canToggle)
-            {
-                string t = cfg.AlarmPanelExpanded ? "접기 ▼" : "전체 " + views.Count + "개 ▲";
-                var ts = TextRenderer.MeasureText(t, fSmall);
-                var tr = new Rectangle(box.Right - 10 - ts.Width, y, ts.Width, AlarmHeadH - 4);
-                bool hot = tr.Contains(mouse);
-                TextRenderer.DrawText(g, t, fSmall, tr, hot ? Color.White : Color.FromArgb(170, 170, 170), TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-                hits.Add(new Hit { Rect = Rectangle.Inflate(tr, 4, 2), Click = () => { cfg.AlarmPanelExpanded = !cfg.AlarmPanelExpanded; store.Save(); Invalidate(); }, Button = true });
-            }
-
-            int ry = box.Y + AlarmHeadH;
+            int ry = box.Y + 4;
             for (int i = 0; i < shown && i < views.Count; i++, ry += AlarmRowH)
                 DrawAlarmRow(g, new Rectangle(box.X + 6, ry, box.Width - 12, AlarmRowH), views[i]);
-            if (views.Count > shown && cfg.AlarmPanelExpanded)
-                TextRenderer.DrawText(g, "+" + (views.Count - shown), fSmall, new Rectangle(box.Right - 40, box.Bottom - 14, 34, 12), CMuted, TextFormatFlags.Right);
+
+            if (AlarmCanToggle(views.Count))
+            {
+                var tr = new Rectangle(box.X + 6, ry, box.Width - 12, AlarmToggleH);
+                int hidden = views.Count - shown;
+                string t = cfg.AlarmPanelExpanded ? "▲ 접기" : "▼ " + hidden + "개 더 보기";
+                bool hot = tr.Contains(mouse);
+                TextRenderer.DrawText(g, t, fSmall, tr, hot ? Color.White : Color.FromArgb(150, 150, 150),
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                hits.Add(new Hit { Rect = tr, Click = () => { cfg.AlarmPanelExpanded = !cfg.AlarmPanelExpanded; store.Save(); Invalidate(); }, Button = true });
+            }
         }
 
         private void DrawAlarmRow(Graphics g, Rectangle r, AlarmView v)
@@ -962,7 +967,8 @@ namespace FFTodo
             string right; Color rightColor = CMuted; Font rightFont = fSmall;
             if (timer)
             {
-                right = AlarmEngine.FormatSpan(v.TimerRemaining, true);
+                right = a.UseEt ? "ET " + AlarmEngine.FormatSpan(EorzeaTime.EtFromReal(v.TimerRemaining), true)
+                                : AlarmEngine.FormatSpan(v.TimerRemaining, true);
                 rightColor = v.TimerRunning ? CBlue : Color.FromArgb(150, 150, 150);
                 rightFont = fSmallBold;
                 if (!v.Ringing)
@@ -985,7 +991,8 @@ namespace FFTodo
                 else
                 {
                     var now = DateTime.Now;
-                    string when = v.When.Date == now.Date ? v.When.ToString("HH:mm")
+                    string when = a.UseEt ? "ET " + a.Time
+                                : v.When.Date == now.Date ? v.When.ToString("HH:mm")
                                 : v.When.Date == now.Date.AddDays(1) ? "내일 " + v.When.ToString("HH:mm")
                                 : "일월화수목금토"[(int)v.When.DayOfWeek] + " " + v.When.ToString("HH:mm");
                     right = v.Ringing ? when : when + " · " + AlarmEngine.FormatSpan(v.When - now, false);

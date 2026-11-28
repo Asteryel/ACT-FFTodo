@@ -19,6 +19,10 @@ namespace FFTodo
         private TextBox txtName;
         private CheckBox chkEnabled;
         private RadioButton rbClock, rbTimer;
+        private RadioButton rbReal, rbEt;
+        private Label lblEtNow, lblEveryUnit, lblTimerHint, lblTimeLabel;
+        private FlowLayoutPanel rowDays, rowDate;
+        private readonly Timer etClock = new Timer { Interval = 1000 };
         private Panel pnlClock, pnlTimer;
         private DateTimePicker dtTime, dtDate;
         private RadioButton rbDays, rbOnce;
@@ -107,6 +111,18 @@ namespace FFTodo
             rbTimer.CheckedChanged += (s, e) => { if (Cur() && rbTimer.Checked) { current.Kind = AlarmDef.KindTimer; ShowKind(); RefreshItem(); } };
             kindRow.Controls.AddRange(new Control[] { rbClock, rbTimer });
 
+            var baseRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            baseRow.Controls.Add(new Label { Text = "시간 기준", AutoSize = true, Margin = new Padding(3, 5, 8, 0) });
+            rbReal = new RadioButton { Text = "현실 시간", AutoSize = true };
+            rbEt = new RadioButton { Text = "에오르제아 시간 (ET)", AutoSize = true, Margin = new Padding(12, 3, 0, 0) };
+            rbReal.CheckedChanged += (s, e) => { if (Cur() && rbReal.Checked) { current.UseEt = false; ApplyEtUi(); RefreshItem(); } };
+            rbEt.CheckedChanged += (s, e) => { if (Cur() && rbEt.Checked) { current.UseEt = true; ApplyEtUi(); RefreshItem(); } };
+            lblEtNow = new Label { AutoSize = true, ForeColor = Color.SteelBlue, Margin = new Padding(16, 5, 0, 0) };
+            baseRow.Controls.AddRange(new Control[] { rbReal, rbEt, lblEtNow });
+            etClock.Tick += (s, e) => lblEtNow.Text = "지금 ET " + EorzeaTime.Format(DateTime.Now);
+            etClock.Start();
+            lblEtNow.Text = "지금 ET " + EorzeaTime.Format(DateTime.Now);
+
             pnlClock = BuildClockPanel();
             pnlTimer = BuildTimerPanel();
             var soundBox = BuildSoundBox();
@@ -116,7 +132,7 @@ namespace FFTodo
             var nudCount = new NumericUpDown { Minimum = 1, Maximum = 20, Value = Math.Max(1, Math.Min(20, store.Cfg.AlarmPanelCount)), Width = 50 };
             nudCount.ValueChanged += (s, e) => { store.Cfg.AlarmPanelCount = (int)nudCount.Value; store.Save(); store.RaiseChanged(); };
             panelRow.Controls.Add(nudCount);
-            panelRow.Controls.Add(new Label { Text = "개까지 표시 (가까운 시간 순, [전체 ▲]로 펼치기)", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
+            panelRow.Controls.Add(new Label { Text = "개까지 표시 (가까운 시간 순, [N개 더 보기]로 펼치기)", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
 
             var note = new Label
             {
@@ -126,7 +142,7 @@ namespace FFTodo
                        "· 바꾼 내용은 아래 [저장]을 눌러야 적용됩니다."
             };
 
-            flow.Controls.AddRange(new Control[] { nameRow, kindRow, pnlClock, pnlTimer, soundBox, panelRow, note });
+            flow.Controls.AddRange(new Control[] { nameRow, kindRow, baseRow, pnlClock, pnlTimer, soundBox, panelRow, note });
             foreach (Control c in flow.Controls) c.Margin = new Padding(c.Margin.Left, c.Margin.Top + 4, c.Margin.Right, c.Margin.Bottom);
             LoadAlarm(null);
         }
@@ -138,12 +154,13 @@ namespace FFTodo
             g.Controls.Add(f);
 
             var r1 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-            r1.Controls.Add(new Label { Text = "시각", AutoSize = true, Margin = new Padding(3, 6, 8, 0) });
+            lblTimeLabel = new Label { Text = "시각", AutoSize = true, Margin = new Padding(3, 6, 8, 0) };
+            r1.Controls.Add(lblTimeLabel);
             dtTime = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 80 };
             dtTime.ValueChanged += (s, e) => { if (Cur()) { current.Time = dtTime.Value.ToString("HH:mm"); RefreshItem(); } };
             r1.Controls.Add(dtTime);
 
-            var r2 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            var r2 = rowDays = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             rbDays = new RadioButton { Text = "요일 반복:", AutoSize = true, Margin = new Padding(3, 4, 4, 0) };
             r2.Controls.Add(rbDays);
             chkDays = new CheckBox[7];
@@ -160,7 +177,7 @@ namespace FFTodo
             r2.Controls.Add(MiniBtn("평일", () => SetDays(1, 2, 3, 4, 5)));
             r2.Controls.Add(MiniBtn("주말", () => SetDays(0, 6)));
 
-            var r3 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            var r3 = rowDate = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             rbOnce = new RadioButton { Text = "특정 날짜 한 번:", AutoSize = true, Margin = new Padding(3, 4, 4, 0) };
             dtDate = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd", Width = 110 };
             r3.Controls.AddRange(new Control[] { rbOnce, dtDate });
@@ -176,7 +193,8 @@ namespace FFTodo
             nudEvery.ValueChanged += (s, e) => { if (Cur() && chkRepeat.Checked) { current.RepeatEveryMin = (int)nudEvery.Value; RefreshItem(); } };
             nudTimes.ValueChanged += (s, e) => { if (Cur()) { current.RepeatTimes = (int)nudTimes.Value; RefreshItem(); } };
             r4.Controls.Add(chkRepeat); r4.Controls.Add(nudEvery);
-            r4.Controls.Add(new Label { Text = "분마다 다시 울림,", AutoSize = true, Margin = new Padding(3, 6, 6, 0) });
+            lblEveryUnit = new Label { Text = "분마다 다시 울림,", AutoSize = true, Margin = new Padding(3, 6, 6, 0) };
+            r4.Controls.Add(lblEveryUnit);
             r4.Controls.Add(nudTimes);
             r4.Controls.Add(new Label { Text = "회 (0 = 그날 끝까지)", AutoSize = true, Margin = new Padding(3, 6, 0, 0) });
 
@@ -201,7 +219,7 @@ namespace FFTodo
             {
                 if (!Cur()) return;
                 int sec = (int)nudH.Value * 3600 + (int)nudM.Value * 60 + (int)nudS.Value;
-                current.DurationSec = Math.Max(1, sec); RefreshItem();
+                current.DurationSec = Math.Max(1, sec); RefreshItem(); ApplyEtUi();
             };
             nudH.ValueChanged += dur; nudM.ValueChanged += dur; nudS.ValueChanged += dur;
             r1.Controls.Add(nudH); r1.Controls.Add(new Label { Text = "시간", AutoSize = true, Margin = new Padding(2, 6, 8, 0) });
@@ -216,7 +234,8 @@ namespace FFTodo
             r2.Controls.Add(chkTimerRepeat); r2.Controls.Add(nudTimerTimes);
             r2.Controls.Add(new Label { Text = "회 반복 (0 = 멈출 때까지)", AutoSize = true, Margin = new Padding(3, 6, 0, 0) });
 
-            f.Controls.AddRange(new Control[] { r1, r2 });
+            lblTimerHint = new Label { AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(3, 6, 0, 0) };
+            f.Controls.AddRange(new Control[] { r1, r2, lblTimerHint });
             var wrap = new Panel { Width = 564, Height = 124 };
             wrap.Controls.Add(g);
             return wrap;
@@ -336,6 +355,7 @@ namespace FFTodo
             chkEnabled.Checked = a.Enabled;
             rbClock.Checked = a.Kind == AlarmDef.KindClock;
             rbTimer.Checked = a.Kind == AlarmDef.KindTimer;
+            rbEt.Checked = a.UseEt; rbReal.Checked = !a.UseEt;
 
             dtTime.Value = DateTime.Today + (AlarmEngine.TryParseTime(a.Time, out var t) ? t : new TimeSpan(9, 0, 0));
             rbOnce.Checked = a.OnceDate; rbDays.Checked = !a.OnceDate;
@@ -358,6 +378,23 @@ namespace FFTodo
             guard = false;
             UpdateClockEnables();
             ShowKind();
+            ApplyEtUi();
+        }
+
+        /// <summary>ET 기준일 때 요일/날짜 숨김, 단위 문구 변경</summary>
+        private void ApplyEtUi()
+        {
+            bool et = current != null && current.UseEt;
+            rowDays.Visible = rowDate.Visible = !et;
+            pnlClock.Height = et ? 124 : 194; pnlClock.Controls[0].Height = et ? 120 : 190;
+            lblTimeLabel.Text = et ? "ET 시각" : "시각";
+            lblEveryUnit.Text = et ? "ET 분마다 다시 울림," : "분마다 다시 울림,";
+            if (current != null && current.Kind == AlarmDef.KindTimer)
+            {
+                var real = TimeSpan.FromTicks(AlarmEngine.RealDurationTicks(current));
+                lblTimerHint.Text = et ? "ET 기준 시간입니다. 현실 시간으로 약 " + AlarmEngine.FormatSpan(real, true) + " (ET 1시간 = 현실 2분 55초)" : "";
+            }
+            else lblTimerHint.Text = et ? "" : "";
         }
 
         /// <summary>현재 편집 중인 알람에 화면 값 반영 (대부분 즉시 반영되므로 이름만 정리)</summary>
@@ -437,7 +474,7 @@ namespace FFTodo
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) preview.Stop();
+            if (disposing) { preview.Stop(); etClock.Stop(); etClock.Dispose(); }
             base.Dispose(disposing);
         }
     }

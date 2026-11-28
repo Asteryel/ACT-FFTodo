@@ -71,6 +71,8 @@ namespace FFTodo
         public int AutoFoldSec { get; set; } = 10;
         public bool Animation { get; set; } = true;
         public bool ShowProgress { get; set; } = true;
+        /// <summary>오버레이 상단에 에오르제아 시간 표시</summary>
+        public bool ShowEt { get; set; } = true;
         public float FontSize { get; set; } = 9.5f;
         /// <summary>파일 경로 또는 data:image/...;base64,... 문자열</summary>
         public string IconPath { get; set; } = "";
@@ -109,6 +111,8 @@ namespace FFTodo
         public string Name { get; set; } = "새 알람";
         public bool Enabled { get; set; } = true;
         public int Kind { get; set; } = KindClock;
+        /// <summary>true = 에오르제아 시간(ET) 기준 (시각 알람: ET 시각, 타이머: ET 시간 길이)</summary>
+        public bool UseEt { get; set; } = false;
 
         // ---- 시각 알람 ----
         /// <summary>"HH:mm"</summary>

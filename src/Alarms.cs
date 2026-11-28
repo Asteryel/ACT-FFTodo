@@ -158,7 +158,7 @@ namespace FFTodo
                 if (end > now) continue;
                 if (a.TimerRepeat)
                 {
-                    long dur = Math.Max(1, a.DurationSec) * TimeSpan.TicksPerSecond;
+                    long dur = RealDurationTicks(a);
                     long behind = now.Ticks - end.Ticks;
                     long cycles = behind / dur + 1;
                     r.EndsAtUtc = end.Ticks + cycles * dur;
@@ -178,6 +178,14 @@ namespace FFTodo
             foreach (var a in Defs) if (a.Kind != AlarmDef.KindTimer && store.Cfg.AlarmRt.ContainsKey(a.Id)) store.Cfg.AlarmRt.Remove(a.Id);
             store.Save();
             Changed?.Invoke();
+        }
+
+        /// <summary>타이머 한 주기의 현실 길이 (ET 타이머면 변환)</summary>
+        public static long RealDurationTicks(AlarmDef a)
+        {
+            long t = Math.Max(1, a.DurationSec) * TimeSpan.TicksPerSecond;
+            // ET 1초 = 현실 175/3600 초 (정수 계산으로 오차 없이)
+            return a.UseEt ? Math.Max(TimeSpan.TicksPerMillisecond * 100, t / 3600 * 175) : t;
         }
 
         // ================= 시각 계산 =================
@@ -215,6 +223,7 @@ namespace FFTodo
         /// <summary>after 보다 뒤의 가장 가까운 울림 시각 (없으면 null)</summary>
         public static DateTime? NextOccurrence(AlarmDef a, DateTime after)
         {
+            if (a.UseEt) return NextEtOccurrence(a, after);
             DateTime? best = null;
             for (int d = -2; d <= 8; d++)
             {
@@ -224,6 +233,33 @@ namespace FFTodo
                 if (best != null && day > best.Value.Date) break;
             }
             return best;
+        }
+
+        /// <summary>ET 시각 알람: 매 ET 하루(현실 70분)마다 같은 ET 시각에 울림 (+ ET 분 단위 반복)</summary>
+        private static DateTime? NextEtOccurrence(AlarmDef a, DateTime after)
+        {
+            if (!TryParseTime(a.Time, out var t)) return null;
+            long etNow = EorzeaTime.ToEtMs(after);
+            long day = EorzeaTime.DayMs;
+            long dayStart = (long)Math.Floor(etNow / (double)day) * day;
+            long offset = (long)t.TotalMilliseconds;
+            long? best = null;
+            for (int d = -1; d <= 1; d++)
+            {
+                long first = dayStart + d * day + offset;
+                var list = new List<long> { first };
+                if (a.RepeatEveryMin > 0)
+                {
+                    long step = a.RepeatEveryMin * 60000L;
+                    if (a.RepeatTimes > 0) for (int k = 1; k <= a.RepeatTimes; k++) list.Add(first + step * k);
+                    else for (long x = first + step; x < dayStart + (d + 1) * day; x += step) list.Add(x);
+                }
+                foreach (var o in list)
+                    if (o > etNow && (best == null || o < best)) best = o;
+            }
+            if (best == null) return null;
+            var real = EorzeaTime.FromEtMs(best.Value);
+            return real > after ? real : after.AddMilliseconds(1);
         }
 
         // ================= 매 틱 =================
@@ -254,7 +290,7 @@ namespace FFTodo
                     {
                         r.Cycles++;
                         // 이전 종료 시각에서 이어서 계산 (반복할수록 늦어지지 않게)
-                        long dur = Math.Max(1, a.DurationSec) * TimeSpan.TicksPerSecond;
+                        long dur = RealDurationTicks(a);
                         r.EndsAtUtc += dur;
                         if (r.EndsAtUtc <= DateTime.UtcNow.Ticks) r.EndsAtUtc = DateTime.UtcNow.Ticks + dur;
                     }
@@ -298,7 +334,7 @@ namespace FFTodo
             var a = Defs.FirstOrDefault(x => x.Id == id); if (a == null) return;
             var r = Rt(id);
             if (r.Running) return;
-            long ms = r.PausedRemainingMs > 0 ? r.PausedRemainingMs : Math.Max(1, a.DurationSec) * 1000L;
+            long ms = r.PausedRemainingMs > 0 ? r.PausedRemainingMs : RealDurationTicks(a) / TimeSpan.TicksPerMillisecond;
             r.EndsAtUtc = DateTime.UtcNow.Ticks + ms * TimeSpan.TicksPerMillisecond;
             r.Running = true;
             r.PausedRemainingMs = 0;
@@ -328,7 +364,7 @@ namespace FFTodo
             var r = Rt(a.Id);
             if (r.Running) return TimeSpan.FromTicks(Math.Max(0, r.EndsAtUtc - DateTime.UtcNow.Ticks));
             if (r.PausedRemainingMs > 0) return TimeSpan.FromMilliseconds(r.PausedRemainingMs);
-            return TimeSpan.FromSeconds(Math.Max(1, a.DurationSec));
+            return TimeSpan.FromTicks(RealDurationTicks(a));
         }
 
         // ================= 표시 목록 =================
@@ -380,10 +416,12 @@ namespace FFTodo
         {
             if (a.Kind == AlarmDef.KindTimer)
             {
-                string s = "타이머 " + FormatSpan(TimeSpan.FromSeconds(a.DurationSec), true);
+                string s = "타이머 " + (a.UseEt ? "ET " : "") + FormatSpan(TimeSpan.FromSeconds(a.DurationSec), true);
                 if (a.TimerRepeat) s += a.TimerRepeatTimes > 0 ? " · " + a.TimerRepeatTimes + "회 반복" : " · 계속 반복";
                 return s;
             }
+            if (a.UseEt)
+                return "ET " + a.Time + " 매 ET일" + (a.RepeatEveryMin > 0 ? " · ET " + a.RepeatEveryMin + "분마다" + (a.RepeatTimes > 0 ? " " + a.RepeatTimes + "회" : "") : "");
             string days;
             if (a.OnceDate) days = a.Date;
             else if (a.Days.Count == 7) days = "매일";
