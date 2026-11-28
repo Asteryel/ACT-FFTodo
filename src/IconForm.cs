@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -79,7 +79,7 @@ namespace FFTodo
         }
 
         /// <summary>접기/펴기 애니메이션용 배율 (가운데 기준)</summary>
-        public float Scale = 1f;
+        public new float Scale = 1f;
 
         public void SetFrame(float scale, byte a)
         {

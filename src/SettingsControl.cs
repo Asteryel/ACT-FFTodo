@@ -702,7 +702,9 @@ namespace FFTodo
             {
                 try { Process.Start(new ProcessStartInfo(Updater.ReleasesPage) { UseShellExecute = true }); } catch { }
             });
-            btnRow.Controls.AddRange(new Control[] { btnCheck, btnInstall, btnPage });
+            var btnRestart = TaskListEditor.MkBtn("ACT 재시작 (업데이트 적용)", (s, e) => up.RestartAct("ACT 를 재시작해 설치된 FF Todo 업데이트를 적용합니다."));
+            btnRestart.Visible = false;
+            btnRow.Controls.AddRange(new Control[] { btnCheck, btnInstall, btnRestart, btnPage });
 
             var lblStatus = new Label { AutoSize = true, ForeColor = Color.DimGray, Text = "" };
             var txtNotes = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 640, Height = 180, BackColor = SystemColors.Window };
@@ -721,6 +723,7 @@ namespace FFTodo
                 lblStatus.Text = up.LastStatus;
                 bool can = up.Latest != null && Updater.IsNewer(up.Latest) && !up.Installed;
                 btnInstall.Enabled = can;
+                btnRestart.Visible = up.Installed;
                 btnInstall.Text = can ? "v" + up.Latest.Version + " 설치" : "새 버전 설치";
                 txtNotes.Text = up.Latest == null ? "" : ("[v" + up.Latest.Version + " 변경 내용]" + Environment.NewLine + (up.Latest.Notes ?? "").Replace("\r\n", "\n").Replace("\n", Environment.NewLine));
             }

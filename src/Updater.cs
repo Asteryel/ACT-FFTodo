@@ -233,10 +233,23 @@ namespace FFTodo
                     if (err != null) { SetStatus("설치 실패: " + err.Message); MessageBox.Show(Owner(), "업데이트 설치에 실패했습니다. 기존 버전은 그대로 유지됩니다.\n\n" + err.Message, "FF Todo", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
                     Installed = true;
                     SetStatus(msg);
-                    MessageBox.Show(Owner(), msg, "FF Todo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    RestartAct("FF Todo v" + r.Version + " 업데이트가 설치되었습니다.\nACT 를 재시작하면 새 버전이 적용됩니다.");
                 });
             }) { IsBackground = true };
             th.Start();
+        }
+
+        /// <summary>ACT 자체 재시작 창 표시 ([재시작] / [무시]). 실패하면 직접 재시작하라고 안내</summary>
+        public void RestartAct(string info)
+        {
+            try
+            {
+                Advanced_Combat_Tracker.ActGlobals.oFormActMain.RestartACT(true, info);
+            }
+            catch
+            {
+                MessageBox.Show(Owner(), info + "\n\n(자동 재시작을 할 수 없어 ACT 를 직접 다시 켜 주세요)", "FF Todo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
 
         private IWin32Window Owner()
