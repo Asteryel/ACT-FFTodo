@@ -19,6 +19,8 @@ namespace FFTodo
         private Timer resetTimer;
         private Timer focusTimer;
         private Timer updateTimer;
+        private Timer alarmTimer;
+        private AlarmEngine alarms;
         private UpdateController updater;
 
         private string GetPluginPath()
@@ -51,7 +53,13 @@ namespace FFTodo
             fate.ZoneChanged(ActGlobals.oFormActMain.CurrentZone);
 
             overlay = new OverlayForm(store, fate, OpenSettings);
+            alarms = new AlarmEngine(store);
+            overlay.Alarms = alarms;
+            alarmTimer = new Timer { Interval = 250 };
+            alarmTimer.Tick += (s, e) => { try { alarms.Tick(); } catch { } };
+            alarmTimer.Start();
             settings = new SettingsControl(store, fate, this);
+            settings.AttachAlarms(alarms);
             page.Controls.Add(settings);
 
             ApplyOverlay();
@@ -88,6 +96,7 @@ namespace FFTodo
             resetTimer?.Stop(); resetTimer?.Dispose();
             focusTimer?.Stop(); focusTimer?.Dispose();
             updateTimer?.Stop(); updateTimer?.Dispose();
+            alarmTimer?.Stop(); alarmTimer?.Dispose();
             GameFocus.StopHook();
             try { store?.Save(); } catch { }
             if (overlay != null && !overlay.IsDisposed) { overlay.Close(); overlay.Dispose(); }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -59,17 +59,19 @@ namespace FFTodo
             tabs.TabPages.Add(BuildGroupPage());
             tabs.TabPages.Add(BuildOverlayPage());
             tabs.TabPages.Add(BuildFatePage());
+            alarmTab = new TabPage("알람 / 타이머") { Padding = new Padding(8) };
+            tabs.TabPages.Add(alarmTab);
             tabs.TabPages.Add(BuildBackupPage());
             updatePage = new TabPage("업데이트") { Padding = new Padding(12) };
             tabs.TabPages.Add(updatePage);
             tabs.TabPages.Add(BuildHelpPage());
 
             var bottom = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 40, Padding = new Padding(6, 6, 6, 0), BackColor = Color.FromArgb(240, 240, 240) };
-            var btnSave = new Button { Text = "저장 (할일 목록)", AutoSize = true, Height = 28, BackColor = Color.FromArgb(60, 140, 60), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font(Font, FontStyle.Bold) };
+            var btnSave = new Button { Text = "저장", AutoSize = true, Height = 28, BackColor = Color.FromArgb(60, 140, 60), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font(Font, FontStyle.Bold) };
             btnSave.Click += (s, e) => SaveTodo();
             var btnRevert = new Button { Text = "↺ 되돌리기", AutoSize = true, Height = 28 };
             btnRevert.Click += (s, e) => { LoadWorking(); SetStatus("저장된 내용으로 되돌렸습니다."); };
-            lblStatus = new Label { AutoSize = true, Padding = new Padding(10, 7, 0, 0), ForeColor = Color.DimGray, Text = "할일 목록 / 커스텀 그룹은 [저장]을 눌러야 오버레이에 반영됩니다. (오버레이·알림 설정은 즉시 반영)" };
+            lblStatus = new Label { AutoSize = true, Padding = new Padding(10, 7, 0, 0), ForeColor = Color.DimGray, Text = "할일 목록 · 커스텀 그룹 · 알람은 [저장]을 눌러야 반영됩니다. (오버레이·알림 설정은 즉시 반영)" };
             bottom.Controls.Add(btnSave); bottom.Controls.Add(btnRevert); bottom.Controls.Add(lblStatus);
 
             Controls.Add(tabs);
@@ -95,6 +97,20 @@ namespace FFTodo
             edWeekly.SetItems(working.Weekly);
             current = null;
             RefreshGroupList(0);
+            alarmPage?.LoadFrom(store.Cfg.Alarms);
+        }
+
+        // ---------- 알람 ----------
+        private TabPage alarmTab;
+        private AlarmSettingsPage alarmPage;
+        private AlarmEngine alarmEngine;
+
+        public void AttachAlarms(AlarmEngine engine)
+        {
+            alarmEngine = engine;
+            alarmPage = new AlarmSettingsPage(store);
+            alarmTab.Controls.Add(alarmPage);
+            alarmPage.LoadFrom(store.Cfg.Alarms);
         }
 
         private void SaveTodo()
@@ -106,10 +122,12 @@ namespace FFTodo
                 if (string.IsNullOrWhiteSpace(g.Title)) g.Title = "새 그룹";
 
             store.Cfg.Todo = Util.Clone(working);
+            if (alarmPage != null) store.Cfg.Alarms = alarmPage.GetAll();
             foreach (var kv in pendingCounts) store.Cfg.State.Counts[kv.Key] = kv.Value;
             store.PruneState();
             store.Save();
             store.RaiseChanged();
+            alarmEngine?.OnDefsChanged();
 
             loadedCounts = new Dictionary<string, int>(store.Cfg.State.Counts);
             pendingCounts.Clear();

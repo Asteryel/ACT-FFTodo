@@ -100,6 +100,56 @@ namespace FFTodo
         public bool ShowInOverlay { get; set; } = true;
     }
 
+    /// <summary>알람 / 타이머 정의 (편집기에서 바뀌는 값)</summary>
+    public class AlarmDef
+    {
+        public const int KindClock = 0, KindTimer = 1;
+
+        public string Id { get; set; } = Util.NewId();
+        public string Name { get; set; } = "새 알람";
+        public bool Enabled { get; set; } = true;
+        public int Kind { get; set; } = KindClock;
+
+        // ---- 시각 알람 ----
+        /// <summary>"HH:mm"</summary>
+        public string Time { get; set; } = "09:00";
+        /// <summary>true = 특정 날짜 한 번, false = 요일 반복</summary>
+        public bool OnceDate { get; set; } = false;
+        public string Date { get; set; } = "";
+        /// <summary>울릴 요일 (DayOfWeek 값 0=일 ~ 6=토)</summary>
+        public List<int> Days { get; set; } = new List<int> { 0, 1, 2, 3, 4, 5, 6 };
+        /// <summary>첫 알람 뒤 N분마다 다시 울림 (0 = 반복 없음)</summary>
+        public int RepeatEveryMin { get; set; } = 0;
+        /// <summary>추가로 울릴 횟수 (0 = 그날 끝까지)</summary>
+        public int RepeatTimes { get; set; } = 0;
+
+        // ---- 타이머 ----
+        public int DurationSec { get; set; } = 600;
+        /// <summary>끝나면 자동으로 다시 시작</summary>
+        public bool TimerRepeat { get; set; } = false;
+        /// <summary>자동 반복 횟수 (0 = 멈출 때까지 무한)</summary>
+        public int TimerRepeatTimes { get; set; } = 0;
+
+        // ---- 소리 ----
+        /// <summary>Windows\Media 의 파일 이름 또는 전체 경로</summary>
+        public string Sound { get; set; } = "Alarm01.wav";
+        public int Volume { get; set; } = 70;
+        /// <summary>소리 반복 재생 횟수</summary>
+        public int PlayCount { get; set; } = 3;
+    }
+
+    /// <summary>타이머 실행 상태 (편집기와 별도로 보관)</summary>
+    public class AlarmRuntime
+    {
+        public bool Running { get; set; }
+        /// <summary>실행 중일 때 끝나는 시각 (UTC ticks)</summary>
+        public long EndsAtUtc { get; set; }
+        /// <summary>일시정지 상태의 남은 시간 (ms, 0 = 처음부터)</summary>
+        public long PausedRemainingMs { get; set; }
+        /// <summary>이번 실행에서 자동 반복한 횟수</summary>
+        public int Cycles { get; set; }
+    }
+
     public class UpdateSettings
     {
         public bool AutoCheck { get; set; } = true;
@@ -132,6 +182,11 @@ namespace FFTodo
         public OverlaySettings Overlay { get; set; } = new OverlaySettings();
         public FateSettings Fate { get; set; } = new FateSettings();
         public UpdateSettings Update { get; set; } = new UpdateSettings();
+        public List<AlarmDef> Alarms { get; set; } = new List<AlarmDef>();
+        public Dictionary<string, AlarmRuntime> AlarmRt { get; set; } = new Dictionary<string, AlarmRuntime>();
+        /// <summary>오버레이 알람 칸 펼침 여부 / 접혔을 때 표시 개수</summary>
+        public bool AlarmPanelExpanded { get; set; } = false;
+        public int AlarmPanelCount { get; set; } = 3;
 
         public static Config CreateDefault()
         {
@@ -164,6 +219,16 @@ namespace FFTodo
             if (Overlay == null) Overlay = new OverlaySettings();
             if (Fate == null) Fate = new FateSettings();
             if (Update == null) Update = new UpdateSettings();
+            if (Alarms == null) Alarms = new List<AlarmDef>();
+            if (AlarmRt == null) AlarmRt = new Dictionary<string, AlarmRuntime>();
+            foreach (var a in Alarms)
+            {
+                if (string.IsNullOrEmpty(a.Id)) a.Id = Util.NewId();
+                if (a.Days == null) a.Days = new List<int>();
+                if (a.DurationSec < 1) a.DurationSec = 60;
+                if (a.PlayCount < 1) a.PlayCount = 1;
+            }
+            if (AlarmPanelCount < 1) AlarmPanelCount = 3;
             if (Overlay.W < 160) Overlay.W = 160;
             if (Overlay.H < 120) Overlay.H = 120;
             if (Overlay.Opacity < 0.1 || Overlay.Opacity > 1) Overlay.Opacity = 0.85;

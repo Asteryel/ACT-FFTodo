@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -69,6 +69,23 @@ namespace FFTodo
         private string flashText = "돌발임무 발생!";
 
         private readonly IconForm iconForm;
+
+        private AlarmEngine alarms;
+        /// <summary>플러그인이 연결 (알람 칸 표시용)</summary>
+        public AlarmEngine Alarms
+        {
+            get => alarms;
+            set
+            {
+                alarms = value;
+                if (alarms != null)
+                {
+                    alarms.Changed += () => { if (!IsDisposed) { Invalidate(); FlashIconNow(); } };
+                    alarms.Fired += a => { flashText = "알람: " + a.Name; fateFlashUntil = DateTime.Now.AddSeconds(15); };
+                }
+            }
+        }
+        private bool alarmPanelVisible;
         private bool shown = true;          // 호스트가 원하는 표시 여부 (설정 + 게임 활성 여부)
         private bool folding;               // 접기/펴기 애니메이션 중
         private Rectangle lastHoverRect = Rectangle.Empty;
@@ -83,7 +100,7 @@ namespace FFTodo
                 GetImage = GetIcon,
                 GetIconSize = () => S.IconSize,
                 IsLocked = () => S.Locked,
-                GetHighlight = () => (DateTime.Now < fateFlashUntil && DateTime.Now.Millisecond < 500) || fate.Active.Values.Any(f => f.IsNew),
+                GetHighlight = () => (DateTime.Now < fateFlashUntil && DateTime.Now.Millisecond < 500) || fate.Active.Values.Any(f => f.IsNew) || (alarms != null && alarms.AnyRinging && DateTime.Now.Millisecond < 500),
             };
             iconForm.Clicked += () => SetFolded(false);
             iconForm.Moved += p => { S.X = p.X; S.Y = p.Y; store.Save(); Location = new Point(S.X, S.Y); };
@@ -382,7 +399,8 @@ namespace FFTodo
 
         private void OnTick()
         {
-            bool flashing = DateTime.Now < fateFlashUntil.AddSeconds(1) || fate.Active.Values.Any(f => f.IsNew);
+            bool flashing = DateTime.Now < fateFlashUntil.AddSeconds(1) || fate.Active.Values.Any(f => f.IsNew) || (alarms != null && alarms.AnyRinging);
+            if (alarmPanelVisible && Visible && !flashing) Invalidate(); // 남은 시간 갱신
             if (flashing || DateTime.Now.Second == 0)
             {
                 if (Visible) Invalidate();
@@ -414,7 +432,12 @@ namespace FFTodo
             int thumbX = sliderRect.X + 5 + (int)((sliderRect.Width - 10) * ((S.Opacity - 0.1) / 0.9));
 
             // --- 목록 ---
-            listRect = new Rectangle(Pad, HeaderH + 2, w - Pad * 2, h - HeaderH - FooterH - 4);
+            // 알람 칸 높이 먼저 계산 (목록은 그만큼 줄어듦)
+            var alarmViews = alarms?.Views() ?? new List<AlarmView>();
+            int availH = h - HeaderH - FooterH - 4;
+            int alarmShown, alarmH = AlarmPanelHeight(alarmViews, availH, out alarmShown);
+            alarmPanelVisible = alarmH > 0;
+            listRect = new Rectangle(Pad, HeaderH + 2, w - Pad * 2, availH - (alarmH > 0 ? alarmH + 6 : 0));
             int maxScroll = Math.Max(0, contentH - listRect.Height);
             if (scroll > maxScroll) scroll = maxScroll;
             if (scroll < 0) scroll = 0;
@@ -451,6 +474,9 @@ namespace FFTodo
                 if (mouseInside || drag == Drag.ScrollBar)
                     using (var b = new SolidBrush(Color.FromArgb(110, 255, 255, 255))) FillRound(g, b, scrollThumb, 2);
             }
+
+            // --- 알람 칸 ---
+            if (alarmH > 0) DrawAlarmPanel(g, new Rectangle(Pad, listRect.Bottom + 6, w - Pad * 2, alarmH), alarmViews, alarmShown);
 
             // --- 푸터 ---
             int fy = h - FooterH;
@@ -861,6 +887,154 @@ namespace FFTodo
         private const int IconBtnPadX = 8, IconBtnGap = 5;
 
         private int IconSizeFor(Font f) => f.Height - 2;
+
+        // ================= 알람 칸 =================
+        private int AlarmRowH => fSmall.Height + 12;
+        private int AlarmHeadH => fSmall.Height + 10;
+
+        private int AlarmPanelHeight(List<AlarmView> views, int availH, out int shown)
+        {
+            shown = 0;
+            if (views.Count == 0) return 0;
+            var cfg = store.Cfg;
+            int want = cfg.AlarmPanelExpanded ? views.Count : Math.Min(views.Count, cfg.AlarmPanelCount);
+            int maxRows = Math.Max(1, (int)((availH * 0.6 - AlarmHeadH - 8) / AlarmRowH));
+            shown = Math.Max(1, Math.Min(want, maxRows));
+            return AlarmHeadH + shown * AlarmRowH + 6;
+        }
+
+        private void DrawAlarmPanel(Graphics g, Rectangle box, List<AlarmView> views, int shown)
+        {
+            var cfg = store.Cfg;
+            using (var b = new SolidBrush(CSection)) FillRound(g, b, box, 7);
+            using (var p = new Pen(CBorder)) DrawRound(g, p, box, 7);
+
+            // 헤더: ⏰ 알람  ·  오른쪽에 펼치기/접기
+            int x = box.X + 10, y = box.Y + 4;
+            int isz = fSmall.Height + 2;
+            Icons.Draw(g, Icons.Get("alarm"), new Rectangle(x, y + (AlarmHeadH - 4 - isz) / 2, isz, isz));
+            TextRenderer.DrawText(g, "알람", fSmallBold, new Rectangle(x + isz + 5, y, 80, AlarmHeadH - 4), CGold, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            bool canToggle = views.Count > cfg.AlarmPanelCount || cfg.AlarmPanelExpanded;
+            if (canToggle)
+            {
+                string t = cfg.AlarmPanelExpanded ? "접기 ▼" : "전체 " + views.Count + "개 ▲";
+                var ts = TextRenderer.MeasureText(t, fSmall);
+                var tr = new Rectangle(box.Right - 10 - ts.Width, y, ts.Width, AlarmHeadH - 4);
+                bool hot = tr.Contains(mouse);
+                TextRenderer.DrawText(g, t, fSmall, tr, hot ? Color.White : Color.FromArgb(170, 170, 170), TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                hits.Add(new Hit { Rect = Rectangle.Inflate(tr, 4, 2), Click = () => { cfg.AlarmPanelExpanded = !cfg.AlarmPanelExpanded; store.Save(); Invalidate(); }, Button = true });
+            }
+
+            int ry = box.Y + AlarmHeadH;
+            for (int i = 0; i < shown && i < views.Count; i++, ry += AlarmRowH)
+                DrawAlarmRow(g, new Rectangle(box.X + 6, ry, box.Width - 12, AlarmRowH), views[i]);
+            if (views.Count > shown && cfg.AlarmPanelExpanded)
+                TextRenderer.DrawText(g, "+" + (views.Count - shown), fSmall, new Rectangle(box.Right - 40, box.Bottom - 14, 34, 12), CMuted, TextFormatFlags.Right);
+        }
+
+        private void DrawAlarmRow(Graphics g, Rectangle r, AlarmView v)
+        {
+            var a = v.Def;
+            bool timer = a.Kind == AlarmDef.KindTimer;
+            bool blink = v.Ringing && DateTime.Now.Millisecond < 500;
+            if (v.Ringing)
+                using (var b = new SolidBrush(blink ? Color.FromArgb(110, 70, 20) : Color.FromArgb(70, 45, 15))) FillRound(g, b, Rectangle.Inflate(r, 0, -1), 4);
+            else if (r.Contains(mouse))
+                using (var b = new SolidBrush(CHover)) FillRound(g, b, Rectangle.Inflate(r, 0, -1), 4);
+
+            int isz = fSmall.Height + 2;
+            var icon = v.Ringing ? Icons.Get("bell") : timer ? Icons.Get("stopwatch") : Icons.Get("alarm");
+            Icons.Draw(g, icon, new Rectangle(r.X + 4, r.Y + (r.Height - isz) / 2, isz, isz));
+            int rx = r.Right - 4;
+            var vc = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+
+            if (v.Ringing)
+            {
+                var bw = IconlessButtonWidth("끄기");
+                var br = new Rectangle(rx - bw, r.Y + 3, bw, r.Height - 6);
+                DrawButton(g, br, "끄기", fBtn, br.Contains(mouse) ? Color.FromArgb(200, 120, 40) : Color.FromArgb(160, 90, 30), Color.White, Color.FromArgb(220, 140, 60));
+                string id = a.Id;
+                hits.Add(new Hit { Rect = br, Click = () => alarms.StopRinging(id), Button = true });
+                hits.Add(new Hit { Rect = r, Click = () => alarms.StopRinging(id) });
+                rx = br.X - 6;
+            }
+
+            string right; Color rightColor = CMuted; Font rightFont = fSmall;
+            if (timer)
+            {
+                right = AlarmEngine.FormatSpan(v.TimerRemaining, true);
+                rightColor = v.TimerRunning ? CBlue : Color.FromArgb(150, 150, 150);
+                rightFont = fSmallBold;
+                if (!v.Ringing)
+                {
+                    // ⟲ 초기화, ▶/❚❚ 시작/일시정지
+                    int bs = r.Height - 6;
+                    var rr = new Rectangle(rx - bs, r.Y + 3, bs, bs);
+                    var pr = new Rectangle(rr.X - bs - 3, r.Y + 3, bs, bs);
+                    string id = a.Id; bool running = v.TimerRunning;
+                    DrawGlyphButton(g, pr, running ? 1 : 0);
+                    DrawGlyphButton(g, rr, 2);
+                    hits.Add(new Hit { Rect = pr, Click = () => { if (running) alarms.TimerPause(id); else alarms.TimerStart(id); }, Button = true });
+                    hits.Add(new Hit { Rect = rr, Click = () => alarms.TimerReset(id), Button = true });
+                    rx = pr.X - 6;
+                }
+            }
+            else
+            {
+                if (v.When == DateTime.MaxValue) right = "";
+                else
+                {
+                    var now = DateTime.Now;
+                    string when = v.When.Date == now.Date ? v.When.ToString("HH:mm")
+                                : v.When.Date == now.Date.AddDays(1) ? "내일 " + v.When.ToString("HH:mm")
+                                : "일월화수목금토"[(int)v.When.DayOfWeek] + " " + v.When.ToString("HH:mm");
+                    right = v.Ringing ? when : when + " · " + AlarmEngine.FormatSpan(v.When - now, false);
+                }
+            }
+            if (right.Length > 0)
+            {
+                int rw = TextRenderer.MeasureText(right, rightFont, Size.Empty, TextFormatFlags.NoPadding).Width + 2;
+                TextRenderer.DrawText(g, right, rightFont, new Rectangle(rx - rw, r.Y, rw, r.Height), rightColor, vc | TextFormatFlags.NoPadding | TextFormatFlags.Right);
+                rx -= rw + 8;
+            }
+            int nx = r.X + 4 + isz + 6;
+            TextRenderer.DrawText(g, a.Name, fSmall, new Rectangle(nx, r.Y, Math.Max(10, rx - nx), r.Height),
+                v.Ringing ? Color.White : CText, vc | TextFormatFlags.EndEllipsis);
+        }
+
+        private int IconlessButtonWidth(string text) => TextRenderer.MeasureText(text, fBtn, Size.Empty, TextFormatFlags.NoPadding).Width + 16;
+
+        /// <summary>0 = ▶, 1 = ❚❚, 2 = ⟲ (도형으로 직접 그림)</summary>
+        private void DrawGlyphButton(Graphics g, Rectangle r, int kind)
+        {
+            bool hot = r.Contains(mouse);
+            using (var b = new SolidBrush(hot ? Color.FromArgb(80, 80, 92) : Color.FromArgb(52, 52, 62))) FillRound(g, b, r, 3);
+            using (var p = new Pen(Color.FromArgb(90, 90, 104))) DrawRound(g, p, r, 3);
+            var sm = g.SmoothingMode; g.SmoothingMode = SmoothingMode.AntiAlias;
+            float cx = r.X + r.Width / 2f, cy = r.Y + r.Height / 2f, u = r.Height / 2f;
+            var col = Color.FromArgb(215, 225, 255);
+            using (var br = new SolidBrush(col))
+            using (var pen = new Pen(col, Math.Max(1.4f, u / 4.5f)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+            {
+                if (kind == 0)
+                    g.FillPolygon(br, new[] { new PointF(cx - u * 0.35f, cy - u * 0.5f), new PointF(cx - u * 0.35f, cy + u * 0.5f), new PointF(cx + u * 0.5f, cy) });
+                else if (kind == 1)
+                {
+                    float bw = u * 0.28f, bh = u * 1.0f;
+                    g.FillRectangle(br, cx - u * 0.4f, cy - bh / 2, bw, bh);
+                    g.FillRectangle(br, cx + u * 0.12f, cy - bh / 2, bw, bh);
+                }
+                else
+                {
+                    float rad = u * 0.5f;
+                    g.DrawArc(pen, cx - rad, cy - rad, rad * 2, rad * 2, -60, 290);
+                    // 화살촉
+                    float ax = cx + rad * (float)Math.Cos(-60 * Math.PI / 180), ay = cy + rad * (float)Math.Sin(-60 * Math.PI / 180);
+                    g.FillPolygon(br, new[] { new PointF(ax + u * 0.28f, ay - u * 0.02f), new PointF(ax - u * 0.12f, ay - u * 0.3f), new PointF(ax - u * 0.08f, ay + u * 0.2f) });
+                }
+            }
+            g.SmoothingMode = sm;
+        }
 
         private int IconButtonWidth(string text, Font f)
             => IconBtnPadX + IconSizeFor(f) + IconBtnGap + InkBounds(text, f).Width + IconBtnPadX;
