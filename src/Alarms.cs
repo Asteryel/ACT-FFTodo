@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -411,6 +411,8 @@ namespace FFTodo
             return "곧";
         }
 
+        private static string T12(string hhmm) => TryParseTime(hhmm, out var t) ? TimeInput.Format12(t) : hhmm;
+
         /// <summary>설정 목록용 한 줄 설명</summary>
         public static string Describe(AlarmDef a)
         {
@@ -421,14 +423,14 @@ namespace FFTodo
                 return s;
             }
             if (a.UseEt)
-                return "ET " + a.Time + " 매 ET일" + (a.RepeatEveryMin > 0 ? " · ET " + a.RepeatEveryMin + "분마다" + (a.RepeatTimes > 0 ? " " + a.RepeatTimes + "회" : "") : "");
+                return "ET " + T12(a.Time) + " 매 ET일" + (a.RepeatEveryMin > 0 ? " · ET " + a.RepeatEveryMin + "분마다" + (a.RepeatTimes > 0 ? " " + a.RepeatTimes + "회" : "") : "");
             string days;
             if (a.OnceDate) days = a.Date;
             else if (a.Days.Count == 7) days = "매일";
             else if (a.Days.Count == 0) days = "요일 없음";
             else days = string.Join("", a.Days.OrderBy(d => (d + 6) % 7).Select(d => "일월화수목금토"[d]));
             string r = a.RepeatEveryMin > 0 ? " · " + a.RepeatEveryMin + "분마다" + (a.RepeatTimes > 0 ? " " + a.RepeatTimes + "회" : "") : "";
-            return a.Time + " " + days + r;
+            return T12(a.Time) + " " + days + r;
         }
     }
 }

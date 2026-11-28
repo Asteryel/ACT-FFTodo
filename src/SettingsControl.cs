@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -71,7 +71,7 @@ namespace FFTodo
             btnSave.Click += (s, e) => SaveTodo();
             var btnRevert = new Button { Text = "↺ 되돌리기", AutoSize = true, Height = 28 };
             btnRevert.Click += (s, e) => { LoadWorking(); SetStatus("저장된 내용으로 되돌렸습니다."); };
-            lblStatus = new Label { AutoSize = true, Padding = new Padding(10, 7, 0, 0), ForeColor = Color.DimGray, Text = "할일 목록 · 커스텀 그룹 · 알람은 [저장]을 눌러야 반영됩니다. (오버레이·알림 설정은 즉시 반영)" };
+            lblStatus = new Label { AutoSize = true, Padding = new Padding(10, 7, 0, 0), ForeColor = Color.DimGray, Text = "할일·그룹·알람은 [저장]해야 반영됩니다." };
             bottom.Controls.Add(btnSave); bottom.Controls.Add(btnRevert); bottom.Controls.Add(lblStatus);
 
             Controls.Add(tabs);
@@ -148,8 +148,8 @@ namespace FFTodo
             tl.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             edDaily = new TaskListEditor { Dock = DockStyle.Fill };
             edWeekly = new TaskListEditor { Dock = DockStyle.Fill };
-            var g1 = new GroupBox { Text = "☀ 일일 (매일 00:00 리셋)", Dock = DockStyle.Fill, Padding = new Padding(6) };
-            var g2 = new GroupBox { Text = "▦ 주간 (매주 화요일 17:00 리셋)", Dock = DockStyle.Fill, Padding = new Padding(6) };
+            var g1 = new GroupBox { Text = "☀ 일일 (00:00 초기화)", Dock = DockStyle.Fill, Padding = new Padding(6) };
+            var g2 = new GroupBox { Text = "▦ 주간 (화 17:00 초기화)", Dock = DockStyle.Fill, Padding = new Padding(6) };
             g1.Controls.Add(edDaily); g2.Controls.Add(edWeekly);
             tl.Controls.Add(g1, 0, 0); tl.Controls.Add(g2, 1, 0);
             page.Controls.Add(tl);
@@ -249,7 +249,7 @@ namespace FFTodo
             top.Controls.Add(urlRow, 1, 2);
             top.Controls.Add(new Label
             {
-                Text = "※ 링크만 넣고 할일이 없는 '상시' 그룹을 만들면 자주 가는 사이트 바로가기로 쓸 수 있습니다.",
+                Text = "링크만 넣은 상시 그룹 = 사이트 바로가기",
                 AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(0, 2, 0, 6)
             }, 1, 3);
 
@@ -399,9 +399,9 @@ namespace FFTodo
 
             void Changed() { store.Save(); host.ApplyOverlay(); }
 
-            var chkVisible = new CheckBox { Text = "게임 위에 할일 오버레이 창 표시", AutoSize = true, Checked = o.Visible };
+            var chkVisible = new CheckBox { Text = "오버레이 표시", AutoSize = true, Checked = o.Visible };
             chkVisible.CheckedChanged += (s, e) => { o.Visible = chkVisible.Checked; Changed(); };
-            var chkFocus = new CheckBox { Text = "게임 창이 활성화되어 있을 때만 표시 (다른 창으로 전환하면 자동 숨김, ACT 창은 예외)", AutoSize = true, Checked = o.HideWhenGameInactive };
+            var chkFocus = new CheckBox { Text = "게임 창이 활성일 때만 표시", AutoSize = true, Checked = o.HideWhenGameInactive };
             chkFocus.CheckedChanged += (s, e) => { o.HideWhenGameInactive = chkFocus.Checked; Changed(); };
             var chkLock = new CheckBox { Text = "오버레이 위치/크기 잠금", AutoSize = true, Checked = o.Locked };
             chkLock.CheckedChanged += (s, e) => { o.Locked = chkLock.Checked; Changed(); };
@@ -417,15 +417,15 @@ namespace FFTodo
             nudFont.ValueChanged += (s, e) => { o.FontSize = (float)nudFont.Value; Changed(); };
             fsRow.Controls.Add(nudFont);
 
-            var chkProg = new CheckBox { Text = "카운터 진행바와 퍼센트 표시", AutoSize = true, Checked = o.ShowProgress };
+            var chkProg = new CheckBox { Text = "카운터 진행바 표시", AutoSize = true, Checked = o.ShowProgress };
             chkProg.CheckedChanged += (s, e) => { o.ShowProgress = chkProg.Checked; Changed(); };
-            var chkEt = new CheckBox { Text = "오버레이 상단에 에오르제아 시간(ET) 표시", AutoSize = true, Checked = o.ShowEt };
+            var chkEt = new CheckBox { Text = "에오르제아 시간(ET) 표시", AutoSize = true, Checked = o.ShowEt };
             chkEt.CheckedChanged += (s, e) => { o.ShowEt = chkEt.Checked; Changed(); };
             var chkAnim = new CheckBox { Text = "접기/펴기 애니메이션 효과", AutoSize = true, Checked = o.Animation };
             chkAnim.CheckedChanged += (s, e) => { o.Animation = chkAnim.Checked; Changed(); };
 
             var afRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-            var chkAF = new CheckBox { Text = "자동 접기 사용: 마우스가 벗어나고", AutoSize = true, Checked = o.AutoFold, Margin = new Padding(3, 5, 3, 0) };
+            var chkAF = new CheckBox { Text = "자동 접기:", AutoSize = true, Checked = o.AutoFold, Margin = new Padding(3, 5, 3, 0) };
             var nudAF = new NumericUpDown { Minimum = 1, Maximum = 600, Value = Math.Max(1, o.AutoFoldSec), Width = 60 };
             chkAF.CheckedChanged += (s, e) => { o.AutoFold = chkAF.Checked; Changed(); };
             nudAF.ValueChanged += (s, e) => { o.AutoFoldSec = (int)nudAF.Value; Changed(); };
@@ -444,17 +444,14 @@ namespace FFTodo
             var isRow = Row("접기 아이콘 크기");
             var nudIcon = new NumericUpDown { Minimum = 20, Maximum = 128, Value = Math.Max(20, Math.Min(128, o.IconSize)), Width = 60 };
             nudIcon.ValueChanged += (s, e) => { o.IconSize = (int)nudIcon.Value; Changed(); };
-            isRow.Controls.Add(nudIcon); isRow.Controls.Add(new Label { Text = "px  (PNG 의 투명한 부분은 그대로 투명하게 표시됩니다)", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
+            isRow.Controls.Add(nudIcon); isRow.Controls.Add(new Label { Text = "px", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
 
             var btnReset = TaskListEditor.MkBtn("오버레이 위치/크기 초기화", (s, e) => host.ResetOverlayPosition());
 
             var note = new Label
             {
                 AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(640, 0), Margin = new Padding(3, 14, 3, 0),
-                Text = "· 오버레이 조작: 빈 곳(상단/하단) 드래그 = 이동, 오른쪽 아래 모서리 드래그 = 크기 조절, 마우스 휠 = 스크롤\n" +
-                       "· 상단 노란 슬라이더로도 투명도를 바로 조절할 수 있습니다.\n" +
-                       "· 오버레이를 클릭해도 게임 창의 포커스를 빼앗지 않습니다.\n" +
-                       "· 게임이 '전체 화면' 모드면 오버레이가 보이지 않습니다. '테두리 없는 창 모드'를 사용하세요."
+                Text = "드래그: 이동 · 오른쪽 아래 모서리: 크기 조절\n전체 화면 모드에선 보이지 않습니다 (테두리 없는 창 사용)"
             };
 
             flow.Controls.AddRange(new Control[] { chkVisible, chkFocus, chkLock, opRow, fsRow, chkProg, chkEt, chkAnim, afRow, iconRow, isRow, btnReset, note });
@@ -480,7 +477,7 @@ namespace FFTodo
             var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
             void Changed() { store.Save(); host.ApplyOverlay(); }
 
-            var chkEn = new CheckBox { Text = "현재 지역에 돌발임무가 새로 뜨면 알림", AutoSize = true, Checked = f.Enabled, Font = new Font(Font, FontStyle.Bold) };
+            var chkEn = new CheckBox { Text = "돌발임무 알림", AutoSize = true, Checked = f.Enabled, Font = new Font(Font, FontStyle.Bold) };
             chkEn.CheckedChanged += (s, e) => { f.Enabled = chkEn.Checked; Changed(); };
 
             var chkChime = new CheckBox { Text = "기본 알림음 (띵-동) 사용", AutoSize = true, Checked = f.Chime };
@@ -491,11 +488,18 @@ namespace FFTodo
             var btnWav = TaskListEditor.MkBtn("찾아보기...", (s, e) =>
             {
                 using (var ofd = new OpenFileDialog { Filter = "소리 파일|*.wav;*.mp3;*.wma;*.m4a|모든 파일|*.*" })
-                    if (ofd.ShowDialog(this) == DialogResult.OK) { f.WavPath = ofd.FileName; txtWav.Text = ofd.FileName; Changed(); }
+                    if (ofd.ShowDialog(this) == DialogResult.OK) { f.WavPath = ofd.FileName; txtWav.Text = ofd.FileName; SyncChime(); Changed(); }
             });
-            var btnWavClear = TaskListEditor.MkBtn("지우기", (s, e) => { f.WavPath = ""; txtWav.Text = ""; Changed(); });
+            var btnWavClear = TaskListEditor.MkBtn("지우기", (s, e) => { f.WavPath = ""; txtWav.Text = ""; SyncChime(); Changed(); });
+            void SyncChime()
+            {
+                bool custom = !string.IsNullOrWhiteSpace(f.WavPath);
+                chkChime.Checked = f.Chime = !custom;
+                chkChime.Enabled = !custom;
+            }
+            SyncChime();
             wavRow.Controls.Add(txtWav); wavRow.Controls.Add(btnWav); wavRow.Controls.Add(btnWavClear);
-            var wavNote = new Label { AutoSize = true, ForeColor = Color.DimGray, Text = "      (WAV/MP3 파일을 지정하면 기본 알림음 대신 재생됩니다)" };
+            var wavNote = new Label { AutoSize = true, ForeColor = Color.DimGray, Text = "" };
 
             var volRow = Row("알림음 볼륨");
             var tbVol = new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 10, Width = 220, Value = Math.Max(0, Math.Min(100, f.Volume)) };
@@ -521,20 +525,20 @@ namespace FFTodo
             var cdRow = Row("연속 알림 방지");
             var nudCd = new NumericUpDown { Minimum = 0, Maximum = 300, Value = Math.Max(0, Math.Min(300, f.CooldownSec)), Width = 60 };
             nudCd.ValueChanged += (s, e) => { f.CooldownSec = (int)nudCd.Value; store.Save(); };
-            cdRow.Controls.Add(nudCd); cdRow.Controls.Add(new Label { Text = "초 이내에 여러 개가 뜨면 한 번만 알림 (0 = 매번)", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
+            cdRow.Controls.Add(nudCd); cdRow.Controls.Add(new Label { Text = "초 안의 중복 알림 생략", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
 
-            var chkShow = new CheckBox { Text = "오버레이에 진행중인 돌발임무 목록/진행도 표시", AutoSize = true, Checked = f.ShowInOverlay };
+            var chkShow = new CheckBox { Text = "오버레이에 진행 중인 돌발 표시", AutoSize = true, Checked = f.ShowInOverlay };
             chkShow.CheckedChanged += (s, e) => { f.ShowInOverlay = chkShow.Checked; Changed(); };
 
             var testRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             testRow.Controls.Add(TaskListEditor.MkBtn("♪ 돌발 알림 테스트", (s, e) => host.TestFateAlert()));
-            testRow.Controls.Add(TaskListEditor.MkBtn("★ 희망 잃은 소녀 알림 테스트", (s, e) => host.TestForlornAlert()));
+            testRow.Controls.Add(TaskListEditor.MkBtn("★ 소녀 알림 테스트", (s, e) => host.TestForlornAlert()));
             var btnTest = testRow;
 
             // 희망 잃은 소녀
-            var fgrp = new GroupBox { Text = "★ 희망 잃은 소녀 (돌발 추가 보상 몬스터)", Width = 680, Height = 175 };
+            var fgrp = new GroupBox { Text = "★ 희망 잃은 소녀", Width = 680, Height = 175 };
             var fflow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-            var chkFl = new CheckBox { Text = "'희망 잃은 소녀'가 나타나면 알림 (연속 알림 방지와 상관없이 항상 울림)", AutoSize = true, Checked = f.ForlornEnabled };
+            var chkFl = new CheckBox { Text = "출현 알림", AutoSize = true, Checked = f.ForlornEnabled };
             chkFl.CheckedChanged += (s, e) => { f.ForlornEnabled = chkFl.Checked; store.Save(); };
             var flWav = Row("전용 소리 파일");
             var txtFlWav = new TextBox { Width = 300, Text = f.ForlornWavPath, ReadOnly = true };
@@ -549,13 +553,12 @@ namespace FFTodo
             var txtFlTts = new TextBox { Width = 200, Text = f.ForlornTtsText };
             txtFlTts.TextChanged += (s, e) => { f.ForlornTtsText = txtFlTts.Text; store.Save(); };
             flTts.Controls.Add(txtFlTts);
-            flTts.Controls.Add(new Label { Text = "(TTS 사용 시 · 소리 파일이 없으면 알림음 2회)", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(4, 6, 0, 0) });
+            flTts.Controls.Add(new Label { Text = "(TTS 사용 시)", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(4, 6, 0, 0) });
             var flVol = Row("알림음 볼륨");
             var tbFlVol = new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 10, Width = 220, Value = Math.Max(0, Math.Min(100, f.ForlornVolume)) };
             var lblFlVol = new Label { AutoSize = true, Text = tbFlVol.Value + "%", Margin = new Padding(4, 8, 0, 0) };
             tbFlVol.ValueChanged += (s, e) => { f.ForlornVolume = tbFlVol.Value; lblFlVol.Text = tbFlVol.Value + "%"; store.Save(); };
             flVol.Controls.Add(tbFlVol); flVol.Controls.Add(lblFlVol);
-            flVol.Controls.Add(new Label { Text = "(돌발 알림음과 별도)", AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(4, 8, 0, 0) });
             fflow.Controls.AddRange(new Control[] { chkFl, flWav, flVol, flTts });
             fgrp.Controls.Add(fflow);
 
@@ -582,19 +585,17 @@ namespace FFTodo
             lblFateStatus = new Label { Dock = DockStyle.Fill, Padding = new Padding(6) };
             grp.Controls.Add(lblFateStatus);
 
-            var hgrp = new GroupBox { Text = "최근 감지 / 알림 기록 (알림이 안 울렸다면 여기서 원인을 확인할 수 있습니다)", Width = 680, Height = 170 };
+            var hgrp = new GroupBox { Text = "최근 기록", Width = 680, Height = 170 };
             lbHistory = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
             hgrp.Controls.Add(lbHistory);
 
             var note = new Label
             {
                 AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(680, 0), Margin = new Padding(3, 10, 3, 0),
-                Text = "※ OverlayPlugin(ngld, 0.19 이상)이 ACT 로그에 남기는 'FateDirector(258)' 정보를 사용합니다. OverlayPlugin 이 켜져 있어야 동작합니다.\n" +
-                       "※ 지역에 들어갈 때 이미 진행중인 돌발임무는 알리지 않고, 새로 생긴 것만 알립니다.\n" +
-                       "※ 돌발 이름은 한국 클라이언트 데이터(ffxiv-datamining-ko)를 사용합니다. 새 패치 후 이름 대신 번호가 보이면 [최신 이름 데이터 받기]를 누르세요."
+                Text = "OverlayPlugin 이 켜져 있어야 동작합니다."
             };
 
-            flow.Controls.AddRange(new Control[] { chkEn, chkChime, wavRow, wavNote, volRow, ttsRow, ttsVolRow, cdRow, chkShow, fgrp, btnTest, nameRow, grp, hgrp, note });
+            flow.Controls.AddRange(new Control[] { chkEn, chkChime, wavRow, volRow, ttsRow, ttsVolRow, cdRow, chkShow, fgrp, btnTest, nameRow, grp, hgrp, note });
             foreach (Control c in flow.Controls) c.Margin = new Padding(c.Margin.Left, c.Margin.Top + 3, c.Margin.Right, c.Margin.Bottom);
             page.Controls.Add(flow);
             return page;
@@ -658,8 +659,7 @@ namespace FFTodo
             var impLbl = new Label
             {
                 AutoSize = true, Margin = new Padding(0, 16, 0, 4),
-                Text = "2. 가져오기 — 아래 칸에 백업 코드를 붙여넣고 [가져오기]를 누르세요.\n" +
-                       "   ★ 기존 HTML 오버레이(v1.x)의 '데이터 추출' 코드도 그대로 붙여넣으면 변환되어 들어옵니다."
+                Text = "2. 가져오기 (예전 HTML 오버레이 코드도 가능)"
             };
             var txtImport = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, Font = new Font("Consolas", 9f) };
             var imp = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
@@ -711,7 +711,7 @@ namespace FFTodo
             var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
 
             var lblVer = new Label { AutoSize = true, Font = new Font(Font, FontStyle.Bold), Text = "현재 버전: v" + Updater.Current };
-            var chkAuto = new CheckBox { Text = "ACT 시작 시 자동으로 새 버전 확인 (설치는 항상 물어본 뒤 진행)", AutoSize = true, Checked = u.AutoCheck };
+            var chkAuto = new CheckBox { Text = "ACT 시작 시 자동 확인", AutoSize = true, Checked = u.AutoCheck };
             chkAuto.CheckedChanged += (s, e) => { u.AutoCheck = chkAuto.Checked; store.Save(); };
 
             var btnRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
@@ -732,10 +732,7 @@ namespace FFTodo
             var note = new Label
             {
                 AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(660, 0), Margin = new Padding(3, 12, 3, 0),
-                Text = "· 업데이트는 " + Updater.ReleasesPage + " 에서만 받습니다.\n" +
-                       "· 받은 파일은 릴리스에 함께 올라간 SHA-256 해시, 파일 이름/버전이 모두 맞아야 설치되며, 하나라도 다르면 설치하지 않습니다.\n" +
-                       "· 설치 후 ACT 를 다시 시작하면 새 버전이 적용됩니다. 할일 데이터와 설정은 그대로 유지됩니다.\n" +
-                       "· '이 버전 건너뛰기'를 했더라도 여기서 [지금 확인] → [새 버전 설치]로 언제든 설치할 수 있습니다."
+                Text = "공식 저장소의 파일만, 해시 검증 후 설치합니다."
             };
 
             void Refresh()
@@ -763,39 +760,16 @@ namespace FFTodo
                 Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical, BackColor = SystemColors.Window, BorderStyle = BorderStyle.None,
                 Text = string.Join(Environment.NewLine, new[]
                 {
-                    "■ FF14 Smart Todo — ACT 플러그인 v" + Updater.Current,
+                    "FF14 Smart Todo v" + Updater.Current,
                     "",
-                    "1. 기본 할일 관리",
-                    "  - 일일: 매일 00:00(한국 시간, 게임 일일 초기화)에 자동 체크 해제",
-                    "  - 주간: 매주 화요일 17:00(게임 주간 초기화)에 자동 체크 해제",
-                    "  - ACT 를 꺼 둔 사이에 초기화 시각이 지나도, 켜면 바로 해제됩니다.",
+                    "[할일]  일일 00:00 · 주간 화 17:00 자동 초기화",
+                    "[그룹]  기간·D-Day · 만료 시 [X]로 삭제 · '체크' 해제 = 메모",
+                    "[카운터]  버튼 칸에 '10, -1' → [+10] [-1] 버튼",
+                    "[알람]  시각 알람 · 타이머 · ET 기준 가능",
+                    "[돌발]  새 돌발 · 희망 잃은 소녀 출현 알림 (OverlayPlugin 필요)",
                     "",
-                    "2. 커스텀 그룹 / 이벤트",
-                    "  - [커스텀 그룹] 탭에서 [+ 새 그룹]으로 생성",
-                    "  - 기간이 있으면 날짜를, 없으면 '기간 없음(상시)' 체크",
-                    "  - 시작일 전에는 숨겨지고, 기간이 끝나면 어둡게 표시 + 제목 옆 [X]로 바로 삭제 가능",
-                    "  - 그룹 안에서 일일/주간/상시·목표 할일과 수치 카운터를 나눠서 관리",
-                    "  - '체크' 칸을 해제한 항목은 체크박스 없이 텍스트만 표시 (메모용)",
-                    "  - 링크 URL 을 넣으면 오버레이에 [WEB ↗] 버튼이 생깁니다.",
-                    "",
-                    "3. 수치 카운터",
-                    "  - 점수 모으기, 횟수 채우기 등에 사용",
-                    "  - 버튼 칸에 '10, 100' 입력 → [+10] [+100] 버튼 생성, '-1' 입력 → 차감 버튼",
-                    "  - '현재값' 칸을 직접 고치고 저장하면 진행도를 바로 수정할 수 있습니다.",
-                    "",
-                    "4. 오버레이",
-                    "  - 상단 [－] 버튼 = 아이콘으로 접기, 아이콘 클릭 = 펼치기, 아이콘 드래그 = 이동",
-                    "  - 자동 접기: 마우스가 벗어나면 설정한 시간 뒤 접힘",
-                    "  - [⚙ 목록 수정] 버튼을 누르면 이 설정 화면이 열립니다.",
-                    "",
-                    "5. 돌발임무 알림",
-                    "  - 현재 있는 필드에 새 돌발임무가 생기면 알림음(+TTS)을 재생합니다.",
-                    "  - OverlayPlugin 이 활성화되어 있어야 합니다.",
-                    "",
-                    "6. 기존 HTML 오버레이에서 옮겨오기",
-                    "  - 기존 오버레이의 ⚙ 목록 수정 → [데이터 추출]로 코드를 복사",
-                    "  - 이 플러그인의 [백업 / 복원] 탭에 붙여넣고 [가져오기]",
-                    "  - 옮긴 뒤에는 OverlayPlugin 에서 기존 HTML 오버레이를 꺼 두세요.",
+                    "오버레이:  [－] 접기 · 아이콘 클릭 펼치기 · 드래그 이동",
+                    "예전 HTML 오버레이 데이터는 [백업 / 복원]에서 가져오기",
                 })
             };
             page.Controls.Add(tb);

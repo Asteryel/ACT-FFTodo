@@ -24,7 +24,8 @@ namespace FFTodo
         private FlowLayoutPanel rowDays, rowDate;
         private readonly Timer etClock = new Timer { Interval = 1000 };
         private Panel pnlClock, pnlTimer;
-        private DateTimePicker dtTime, dtDate;
+        private DateTimePicker dtDate;
+        private TimeInput tiTime;
         private RadioButton rbDays, rbOnce;
         private CheckBox[] chkDays;
         private CheckBox chkRepeat;
@@ -105,8 +106,8 @@ namespace FFTodo
 
             var kindRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             kindRow.Controls.Add(new Label { Text = "종류", AutoSize = true, Margin = new Padding(3, 5, 8, 0) });
-            rbClock = new RadioButton { Text = "⏰ 시각 알람 (정해진 시각에 울림)", AutoSize = true };
-            rbTimer = new RadioButton { Text = "⏱ 타이머 (카운트다운)", AutoSize = true, Margin = new Padding(12, 3, 0, 0) };
+            rbClock = new RadioButton { Text = "알람", AutoSize = true };
+            rbTimer = new RadioButton { Text = "타이머 (카운트다운)", AutoSize = true, Margin = new Padding(12, 3, 0, 0) };
             rbClock.CheckedChanged += (s, e) => { if (Cur() && rbClock.Checked) { current.Kind = AlarmDef.KindClock; ShowKind(); RefreshItem(); } };
             rbTimer.CheckedChanged += (s, e) => { if (Cur() && rbTimer.Checked) { current.Kind = AlarmDef.KindTimer; ShowKind(); RefreshItem(); } };
             kindRow.Controls.AddRange(new Control[] { rbClock, rbTimer });
@@ -128,18 +129,16 @@ namespace FFTodo
             var soundBox = BuildSoundBox();
 
             var panelRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(3, 18, 3, 3) };
-            panelRow.Controls.Add(new Label { Text = "오버레이 알람 칸: 접혀 있을 때", AutoSize = true, Margin = new Padding(3, 6, 6, 0) });
+            panelRow.Controls.Add(new Label { Text = "오버레이에", AutoSize = true, Margin = new Padding(3, 6, 6, 0) });
             var nudCount = new NumericUpDown { Minimum = 1, Maximum = 20, Value = Math.Max(1, Math.Min(20, store.Cfg.AlarmPanelCount)), Width = 50 };
             nudCount.ValueChanged += (s, e) => { store.Cfg.AlarmPanelCount = (int)nudCount.Value; store.Save(); store.RaiseChanged(); };
             panelRow.Controls.Add(nudCount);
-            panelRow.Controls.Add(new Label { Text = "개까지 표시 (가까운 시간 순, [N개 더 보기]로 펼치기)", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
+            panelRow.Controls.Add(new Label { Text = "개까지 표시", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
 
             var note = new Label
             {
                 AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(560, 0), Margin = new Padding(3, 10, 3, 0),
-                Text = "· 타이머 시작/일시정지/초기화는 오버레이 알람 칸의 버튼으로 합니다.\n" +
-                       "· 울리는 중인 알람은 오버레이에서 [끄기]를 누르거나 줄을 클릭하면 멈춥니다.\n" +
-                       "· 바꾼 내용은 아래 [저장]을 눌러야 적용됩니다."
+                Text = "타이머 시작/정지는 오버레이에서 합니다."
             };
 
             flow.Controls.AddRange(new Control[] { nameRow, kindRow, baseRow, pnlClock, pnlTimer, soundBox, panelRow, note });
@@ -156,12 +155,12 @@ namespace FFTodo
             var r1 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             lblTimeLabel = new Label { Text = "시각", AutoSize = true, Margin = new Padding(3, 6, 8, 0) };
             r1.Controls.Add(lblTimeLabel);
-            dtTime = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Width = 80 };
-            dtTime.ValueChanged += (s, e) => { if (Cur()) { current.Time = dtTime.Value.ToString("HH:mm"); RefreshItem(); } };
-            r1.Controls.Add(dtTime);
+            tiTime = new TimeInput { Margin = new Padding(0, 2, 0, 0) };
+            tiTime.ValueChanged += (s, e) => { if (Cur()) { var v = tiTime.Value; current.Time = v.Hours.ToString("00") + ":" + v.Minutes.ToString("00"); RefreshItem(); } };
+            r1.Controls.Add(tiTime);
 
             var r2 = rowDays = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-            rbDays = new RadioButton { Text = "요일 반복:", AutoSize = true, Margin = new Padding(3, 4, 4, 0) };
+            rbDays = new RadioButton { Text = "요일 반복", AutoSize = true, AutoCheck = false, Margin = new Padding(3, 4, 6, 0) };
             r2.Controls.Add(rbDays);
             chkDays = new CheckBox[7];
             int[] order = { 1, 2, 3, 4, 5, 6, 0 }; // 월~일
@@ -178,11 +177,12 @@ namespace FFTodo
             r2.Controls.Add(MiniBtn("주말", () => SetDays(0, 6)));
 
             var r3 = rowDate = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
-            rbOnce = new RadioButton { Text = "특정 날짜 한 번:", AutoSize = true, Margin = new Padding(3, 4, 4, 0) };
+            rbOnce = new RadioButton { Text = "날짜 지정", AutoSize = true, AutoCheck = false, Margin = new Padding(3, 4, 6, 0) };
             dtDate = new DateTimePicker { Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd", Width = 110 };
             r3.Controls.AddRange(new Control[] { rbOnce, dtDate });
-            rbDays.CheckedChanged += (s, e) => { if (Cur() && rbDays.Checked) { current.OnceDate = false; RefreshItem(); } UpdateClockEnables(); };
-            rbOnce.CheckedChanged += (s, e) => { if (Cur() && rbOnce.Checked) { current.OnceDate = true; current.Date = Util.FormatDate(dtDate.Value); RefreshItem(); } UpdateClockEnables(); };
+            rbDays.Click += (s, e) => SetOnce(false);
+            rbOnce.Click += (s, e) => SetOnce(true);
+            dtDate.Enter += (s, e) => { if (!rbOnce.Checked) SetOnce(true); };
             dtDate.ValueChanged += (s, e) => { if (Cur()) { current.Date = Util.FormatDate(dtDate.Value); RefreshItem(); } };
 
             var r4 = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(3, 8, 3, 0) };
@@ -251,7 +251,7 @@ namespace FFTodo
             r1.Controls.Add(new Label { Text = "알람음", AutoSize = true, Margin = new Padding(3, 7, 8, 0) });
             cbSound = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 220, MaxDropDownItems = 20 };
             foreach (var (file, label) in WinSounds.List()) cbSound.Items.Add(new SoundItem { File = file, Label = label });
-            cbSound.SelectedIndexChanged += (s, e) => { if (Cur() && cbSound.SelectedItem is SoundItem si) current.Sound = si.File; };
+            cbSound.SelectedIndexChanged += (s, e) => { if (Cur() && cbSound.SelectedItem is SoundItem si) { current.Sound = si.File; RememberSound(); } };
             r1.Controls.Add(cbSound);
             r1.Controls.Add(TaskListEditor.MkBtn("▶ 미리듣기", (s, e) =>
             {
@@ -262,18 +262,18 @@ namespace FFTodo
             r1.Controls.Add(TaskListEditor.MkBtn("파일...", (s, e) =>
             {
                 using (var ofd = new OpenFileDialog { Filter = "소리 파일|*.wav;*.mp3;*.wma;*.m4a|모든 파일|*.*" })
-                    if (ofd.ShowDialog(this) == DialogResult.OK) { SelectSound(ofd.FileName); if (Cur()) current.Sound = ofd.FileName; }
+                    if (ofd.ShowDialog(this) == DialogResult.OK) { SelectSound(ofd.FileName); if (Cur()) { current.Sound = ofd.FileName; RememberSound(); } }
             }));
 
             var r2 = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
             r2.Controls.Add(new Label { Text = "볼륨", AutoSize = true, Margin = new Padding(3, 8, 8, 0) });
             tbVol = new TrackBar { Minimum = 0, Maximum = 100, TickFrequency = 10, Width = 200 };
             lblVol = new Label { AutoSize = true, Margin = new Padding(4, 8, 16, 0) };
-            tbVol.ValueChanged += (s, e) => { lblVol.Text = tbVol.Value + "%"; if (Cur()) current.Volume = tbVol.Value; };
+            tbVol.ValueChanged += (s, e) => { lblVol.Text = tbVol.Value + "%"; if (Cur()) { current.Volume = tbVol.Value; RememberSound(); } };
             r2.Controls.Add(tbVol); r2.Controls.Add(lblVol);
             r2.Controls.Add(new Label { Text = "재생 횟수", AutoSize = true, Margin = new Padding(3, 8, 6, 0) });
             nudPlay = new NumericUpDown { Minimum = 1, Maximum = 50, Width = 50, Margin = new Padding(0, 5, 0, 0) };
-            nudPlay.ValueChanged += (s, e) => { if (Cur()) current.PlayCount = (int)nudPlay.Value; };
+            nudPlay.ValueChanged += (s, e) => { if (Cur()) { current.PlayCount = (int)nudPlay.Value; RememberSound(); } };
             r2.Controls.Add(nudPlay);
             r2.Controls.Add(new Label { Text = "번", AutoSize = true, Margin = new Padding(3, 8, 0, 0) });
 
@@ -303,10 +303,32 @@ namespace FFTodo
             guard = true;
             current.Days = days.ToList();
             for (int d = 0; d < 7; d++) chkDays[d].Checked = days.Contains(d);
-            rbDays.Checked = true; current.OnceDate = false;
+            rbDays.Checked = true; rbOnce.Checked = false; current.OnceDate = false;
             guard = false;
             UpdateClockEnables();
             RefreshItem();
+        }
+
+        /// <summary>다음에 새로 만드는 알람의 기본값으로 기억</summary>
+        private void RememberSound()
+        {
+            store.Cfg.LastAlarmSound = current.Sound;
+            store.Cfg.LastAlarmVolume = current.Volume;
+            store.Cfg.LastAlarmPlayCount = current.PlayCount;
+            store.Save();
+        }
+
+        private void SetOnce(bool once)
+        {
+            rbOnce.Checked = once;
+            rbDays.Checked = !once;
+            if (Cur())
+            {
+                current.OnceDate = once;
+                if (once) current.Date = Util.FormatDate(dtDate.Value);
+                RefreshItem();
+            }
+            UpdateClockEnables();
         }
 
         private void UpdateClockEnables()
@@ -357,7 +379,7 @@ namespace FFTodo
             rbTimer.Checked = a.Kind == AlarmDef.KindTimer;
             rbEt.Checked = a.UseEt; rbReal.Checked = !a.UseEt;
 
-            dtTime.Value = DateTime.Today + (AlarmEngine.TryParseTime(a.Time, out var t) ? t : new TimeSpan(9, 0, 0));
+            tiTime.Value = AlarmEngine.TryParseTime(a.Time, out var t) ? t : new TimeSpan(9, 0, 0);
             rbOnce.Checked = a.OnceDate; rbDays.Checked = !a.OnceDate;
             dtDate.Value = Util.TryParseDate(a.Date, out var d) ? d : DateTime.Today;
             for (int i = 0; i < 7; i++) chkDays[i].Checked = a.Days.Contains(i);
@@ -392,7 +414,7 @@ namespace FFTodo
             if (current != null && current.Kind == AlarmDef.KindTimer)
             {
                 var real = TimeSpan.FromTicks(AlarmEngine.RealDurationTicks(current));
-                lblTimerHint.Text = et ? "ET 기준 시간입니다. 현실 시간으로 약 " + AlarmEngine.FormatSpan(real, true) + " (ET 1시간 = 현실 2분 55초)" : "";
+                lblTimerHint.Text = et ? "= 현실 " + AlarmEngine.FormatSpan(real, true) : "";
             }
             else lblTimerHint.Text = et ? "" : "";
         }
@@ -435,7 +457,9 @@ namespace FFTodo
                 Name = kind == AlarmDef.KindTimer ? "새 타이머" : "새 알람",
                 Time = DateTime.Now.AddMinutes(5).ToString("HH:mm"),
                 Date = Util.FormatDate(DateTime.Today),
-                Sound = kind == AlarmDef.KindTimer ? "Alarm02.wav" : "Alarm01.wav",
+                Sound = store.Cfg.LastAlarmSound,
+                Volume = store.Cfg.LastAlarmVolume,
+                PlayCount = store.Cfg.LastAlarmPlayCount,
             };
             working.Add(a);
             RefreshList(working.Count - 1);

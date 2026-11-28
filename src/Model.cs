@@ -191,6 +191,10 @@ namespace FFTodo
         /// <summary>오버레이 알람 칸 펼침 여부 / 접혔을 때 표시 개수</summary>
         public bool AlarmPanelExpanded { get; set; } = false;
         public int AlarmPanelCount { get; set; } = 3;
+        /// <summary>새 알람의 기본 소리 (최근에 고른 값)</summary>
+        public string LastAlarmSound { get; set; } = "Alarm01.wav";
+        public int LastAlarmVolume { get; set; } = 70;
+        public int LastAlarmPlayCount { get; set; } = 3;
 
         public static Config CreateDefault()
         {

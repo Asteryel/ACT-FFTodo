@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -991,10 +991,10 @@ namespace FFTodo
                 else
                 {
                     var now = DateTime.Now;
-                    string when = a.UseEt ? "ET " + a.Time
-                                : v.When.Date == now.Date ? v.When.ToString("HH:mm")
-                                : v.When.Date == now.Date.AddDays(1) ? "내일 " + v.When.ToString("HH:mm")
-                                : "일월화수목금토"[(int)v.When.DayOfWeek] + " " + v.When.ToString("HH:mm");
+                    string when = a.UseEt ? "ET " + (AlarmEngine.TryParseTime(a.Time, out var et12) ? TimeInput.Format12(et12) : a.Time)
+                                : v.When.Date == now.Date ? TimeInput.Format12(v.When.TimeOfDay)
+                                : v.When.Date == now.Date.AddDays(1) ? "내일 " + TimeInput.Format12(v.When.TimeOfDay)
+                                : "일월화수목금토"[(int)v.When.DayOfWeek] + " " + TimeInput.Format12(v.When.TimeOfDay);
                     right = v.Ringing ? when : when + " · " + AlarmEngine.FormatSpan(v.When - now, false);
                 }
             }
