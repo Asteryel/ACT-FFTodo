@@ -37,10 +37,23 @@ namespace FFTodo
 
         private static Version Norm(Version v) => new Version(v.Major, v.Minor, Math.Max(0, v.Build));
 
-        private static WebClient Client()
+        /// <summary>요청 하나당 제한 시간 (WebClient 기본값 100초는 너무 김)</summary>
+        private class TimeoutWebClient : WebClient
+        {
+            public int TimeoutMs = 15000;
+            protected override WebRequest GetWebRequest(Uri address)
+            {
+                var r = base.GetWebRequest(address);
+                if (r != null) r.Timeout = TimeoutMs;
+                if (r is HttpWebRequest h) h.ReadWriteTimeout = TimeoutMs;
+                return r;
+            }
+        }
+
+        private static WebClient Client(int timeoutMs = 15000)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            var wc = new WebClient { Encoding = Encoding.UTF8 };
+            var wc = new TimeoutWebClient { Encoding = Encoding.UTF8, TimeoutMs = timeoutMs };
             wc.Headers[HttpRequestHeader.UserAgent] = "FFTodo-ACT-Plugin/" + Current;
             return wc;
         }
@@ -94,7 +107,7 @@ namespace FFTodo
             try { if (File.Exists(newPath)) File.Delete(newPath); } catch { }
 
             byte[] dll; string shaText;
-            using (var wc = Client())
+            using (var wc = Client(120000))
             {
                 shaText = wc.DownloadString(r.ShaUrl);
                 dll = wc.DownloadData(r.DllUrl);
@@ -150,6 +163,7 @@ namespace FFTodo
         private readonly Store store;
         private readonly Func<string> pluginPath;
         private readonly Control ui;
+        private readonly System.Threading.SynchronizationContext uiContext;
         private bool busy;
         public bool Installed { get; private set; }
         public string LastStatus { get; private set; } = "";
@@ -159,6 +173,8 @@ namespace FFTodo
         public UpdateController(Store store, Func<string> pluginPath, Control uiThreadControl)
         {
             this.store = store; this.pluginPath = pluginPath; this.ui = uiThreadControl;
+            // UI 스레드에서 생성됨. 설정 탭을 한 번도 열지 않아 컨트롤 핸들이 없어도 결과를 전달할 수 있게 함
+            uiContext = System.Threading.SynchronizationContext.Current;
         }
 
         private void SetStatus(string s) { LastStatus = s; StatusChanged?.Invoke(); }
@@ -223,11 +239,25 @@ namespace FFTodo
             th.Start();
         }
 
-        private IWin32Window Owner() => ui.FindForm() ?? (IWin32Window)ui;
+        private IWin32Window Owner()
+        {
+            var f = ui.IsHandleCreated ? ui.FindForm() : null;
+            if (f != null && f.Visible) return f;
+            try { return Advanced_Combat_Tracker.ActGlobals.oFormActMain; } catch { return null; }
+        }
 
         private void Post(Action a)
         {
-            try { if (ui.IsHandleCreated && !ui.IsDisposed) ui.BeginInvoke(a); } catch { }
+            Action safe = () => { try { a(); } catch (Exception ex) { busy = false; SetStatus("오류: " + ex.Message); } };
+            try
+            {
+                if (uiContext != null) { uiContext.Post(_ => safe(), null); return; }
+                if (ui.IsHandleCreated && !ui.IsDisposed) { ui.BeginInvoke(safe); return; }
+                var main = Advanced_Combat_Tracker.ActGlobals.oFormActMain;
+                if (main != null && main.IsHandleCreated) { main.BeginInvoke(safe); return; }
+            }
+            catch { }
+            busy = false; // 전달 실패 시에도 '확인 중' 상태에 갇히지 않게
         }
     }
 }
