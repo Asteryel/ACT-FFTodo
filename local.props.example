@@ -1,0 +1,6 @@
+<!-- local.props 로 복사한 뒤 내 PC 의 ACT 설치 폴더로 바꾸세요. (local.props 는 git 에 올라가지 않습니다) -->
+<Project>
+  <PropertyGroup>
+    <ActPath>C:\경로\Advanced Combat Tracker</ActPath>
+  </PropertyGroup>
+</Project>

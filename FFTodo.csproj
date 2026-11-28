@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 내 PC 전용 설정(ACT 경로 등). git 에 올라가지 않음. 예시는 local.props.example -->
+  <Import Project="local.props" Condition="Exists('local.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>FFTodo</AssemblyName>
+    <RootNamespace>FFTodo</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Version>2.2.0</Version>
+    <Product>FF14 Smart Todo (ACT Plugin)</Product>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- ACT 설치 폴더: local.props 또는 dotnet build -p:ActPath="경로" 로 지정 -->
+    <ActPath Condition="'$(ActPath)' == ''">$(MSBuildThisFileDirectory)..\Advanced Combat Tracker</ActPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Advanced Combat Tracker">
+      <HintPath>$(ActPath)\Advanced Combat Tracker.exe</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Speech" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsBase" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="res\fates_ko.tsv" LogicalName="FFTodo.fates_ko.tsv" />
+    <EmbeddedResource Include="res\emoji\*.png" LogicalName="FFTodo.emoji.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
+
