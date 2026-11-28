@@ -78,13 +78,42 @@ namespace FFTodo
             set { alpha = value; Render(); }
         }
 
+        /// <summary>접기/펴기 애니메이션용 배율 (가운데 기준)</summary>
+        public float Scale = 1f;
+
+        public void SetFrame(float scale, byte a)
+        {
+            Scale = scale; alpha = a; Render();
+        }
+
         public void Render()
         {
             if (!IsHandleCreated || IsDisposed) return;
             int sz = GetIconSize();
             int W = sz + ShadowPad * 2;
             using (var canvas = BuildCanvas(sz, W))
-                Push(canvas);
+            {
+                if (Scale >= 0.999f) { Push(canvas); return; }
+                using (var scaled = new Bitmap(W, W, PixelFormat.Format32bppArgb))
+                {
+                    using (var g = Graphics.FromImage(scaled))
+                    {
+                        g.Clear(Color.Transparent);
+                        g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        float d = W * Scale, o = (W - d) / 2f;
+                        g.DrawImage(canvas, o, o, d, d);
+                    }
+                    Push(scaled);
+                }
+            }
+        }
+
+        /// <summary>임의의 비트맵을 현재 위치(Left/Top)에 픽셀 단위 투명도로 표시</summary>
+        internal void PushBitmap(Bitmap bmp, byte a)
+        {
+            alpha = a;
+            Push(bmp);
         }
 
         // ------------------------------------------------------------

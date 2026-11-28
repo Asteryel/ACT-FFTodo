@@ -147,6 +147,7 @@ namespace FFTodo
         {
             base.OnFormClosed(e);
             try { iconForm.Close(); iconForm.Dispose(); } catch { }
+            try { ghost?.Close(); ghost?.Dispose(); } catch { }
         }
 
         private OverlaySettings S => store.Cfg.Overlay;
@@ -254,42 +255,98 @@ namespace FFTodo
             }
 
             folding = true;
+            autoFoldTimer.Stop();
             if (folded)
             {
-                // 목록 페이드아웃 → 아이콘 페이드인
-                Animate(0.0, 0.12, () =>
+                // 기존 오버레이처럼: 목록이 왼쪽 위 기준으로 작아지며 사라짐 → 아이콘이 살짝 커지며 나타남
+                var snap = Snapshot();
+                double a0 = Opacity;
+                animTimer.Stop();
+                Ghost.SetSnapshot(snap);
+                Ghost.ShowFrame(S.X, S.Y, 1.0, a0);
+                Hide();
+                RunTween(110, e => Ghost.ShowFrame(S.X, S.Y, 1.0 - 0.8 * e, a0 * Math.Max(0, 1 - e * 1.35)), () =>
                 {
-                    Hide();
+                    Ghost.Hide();
                     iconForm.PlaceAt(S.X, S.Y);
+                    iconForm.SetFrame(0.8f, 0);
                     iconForm.Show();
-                    FadeIcon(0, 255, () => { folding = false; UpdateVisibility(); });
+                    RunTween(100, e => iconForm.SetFrame(0.8f + 0.2f * (float)e, (byte)(255 * e)), () =>
+                    {
+                        iconForm.SetFrame(1f, 255);
+                        folding = false; UpdateVisibility();
+                    });
                 });
             }
             else
             {
-                FadeIcon(255, 0, () =>
+                // 아이콘이 작아지며 사라짐 → 목록이 왼쪽 위에서부터 커지며 나타남
+                RunTween(80, e => iconForm.SetFrame(1f - 0.2f * (float)e, (byte)(255 * (1 - e))), () =>
                 {
                     iconForm.Hide();
+                    iconForm.SetFrame(1f, 255);
                     mouseInside = false;
-                    Opacity = 0;
-                    Show();
-                    Animate(TargetOpacity(), 0.12, () => { folding = false; UpdateVisibility(); RestartAutoFold(); });
+                    ApplyBounds();
+                    double target = TargetOpacity();
+                    Ghost.SetSnapshot(Snapshot());
+                    RunTween(110, e => Ghost.ShowFrame(S.X, S.Y, 0.2 + 0.8 * e, target * Math.Min(1, e * 1.35)), () =>
+                    {
+                        Opacity = target;
+                        Show();
+                        Update();
+                        Ghost.Hide();
+                        folding = false; UpdateVisibility(); RestartAutoFold();
+                    });
                 });
             }
         }
 
-        private void FadeIcon(int from, int to, Action done)
+        // ---------- 접기/펴기 애니메이션 도우미 ----------
+        private GhostForm ghost;
+        private GhostForm Ghost => ghost ?? (ghost = new GhostForm());
+
+        /// <summary>현재 오버레이 모습을 한 장의 이미지로 (둥근 모서리 바깥은 투명)</summary>
+        private Bitmap Snapshot()
         {
-            int step = 0; const int steps = 6;
-            var t = new Timer { Interval = 15 };
-            iconForm.Alpha = (byte)from;
-            t.Tick += (s, e) =>
+            int w = Math.Max(1, Width), h = Math.Max(1, Height);
+            var saved = mouse; mouse = new Point(-1, -1);
+            var flat = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(flat)) OnPaint(new PaintEventArgs(g, new Rectangle(0, 0, w, h)));
+            mouse = saved;
+            var round = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(round))
+            using (var tb = new TextureBrush(flat))
+            using (var path = RoundPath(new Rectangle(0, 0, w, h), 8))
             {
-                step++;
-                iconForm.Alpha = (byte)(from + (to - from) * step / steps);
-                if (step >= steps) { t.Stop(); t.Dispose(); done?.Invoke(); }
-            };
-            t.Start();
+                g.Clear(Color.Transparent);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.FillPath(tb, path);
+            }
+            flat.Dispose();
+            return round;
+        }
+
+        /// <summary>duration(ms) 동안 0→1 (ease-out) 진행값으로 frame 호출 후 done</summary>
+        private void RunTween(int durationMs, Action<double> frame, Action done)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var t = new Timer { Interval = 10 };
+            bool finished = false;
+            void Step()
+            {
+                if (finished) return;
+                double p = Math.Min(1.0, sw.ElapsedMilliseconds / (double)durationMs);
+                double e = 1 - Math.Pow(1 - p, 3);
+                try { frame(e); } catch { }
+                if (p >= 1.0)
+                {
+                    finished = true; t.Stop(); t.Dispose();
+                    try { done?.Invoke(); } catch { folding = false; UpdateVisibility(); }
+                }
+            }
+            t.Tick += (o, ev) => Step();
+            Step();
+            if (!finished) t.Start();
         }
 
         /// <summary>Opacity 를 target 으로 부드럽게 이동</summary>
@@ -364,7 +421,7 @@ namespace FFTodo
 
             var state = g.Save();
             g.SetClip(listRect);
-            int innerW = listRect.Width - 8;
+            int innerW = listRect.Width; // 좌우 여백 동일 (스크롤바는 오른쪽 바깥 여백에 그림)
             int y = listRect.Y - scroll;
             int startY = y;
             y = DrawContent(g, listRect.X, y, innerW);
@@ -390,7 +447,7 @@ namespace FFTodo
                 int trackH = listRect.Height;
                 int thumbH = Math.Max(24, trackH * listRect.Height / contentH);
                 int thumbY = listRect.Y + (int)((trackH - thumbH) * (scroll / (double)Math.Max(1, contentH - listRect.Height)));
-                scrollThumb = new Rectangle(listRect.Right - 5, thumbY, 5, thumbH);
+                scrollThumb = new Rectangle(listRect.Right + 2, thumbY, 4, thumbH);
                 if (mouseInside || drag == Drag.ScrollBar)
                     using (var b = new SolidBrush(Color.FromArgb(110, 255, 255, 255))) FillRound(g, b, scrollThumb, 2);
             }

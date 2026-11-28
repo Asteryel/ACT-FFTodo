@@ -12,7 +12,7 @@
     <Nullable>disable</Nullable>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <Version>2.2.2</Version>
+    <Version>2.3.0</Version>
     <Product>FF14 Smart Todo (ACT Plugin)</Product>
   </PropertyGroup>
 
