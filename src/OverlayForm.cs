@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -774,21 +774,54 @@ namespace FFTodo
             hits.Add(new Hit { Rect = vis, Click = a, Button = button });
         }
 
-        private int IconButtonWidth(string text, Font f)
-            => f.Height + 4 + TextRenderer.MeasureText(text, f, Size.Empty, TextFormatFlags.NoPadding).Width + 14;
+        // ---- 실제 글자 픽셀(잉크) 범위 측정: 한글 폰트의 위쪽 여백 때문에 생기는 쏠림 보정 ----
+        private readonly Dictionary<string, Rectangle> inkCache = new Dictionary<string, Rectangle>();
 
-        /// <summary>왼쪽에 컬러 이모지 아이콘이 붙은 버튼</summary>
+        /// <summary>TextRenderer 로 (0,0)에 그렸을 때 실제로 칠해지는 영역</summary>
+        private Rectangle InkBounds(string text, Font f)
+        {
+            string key = f.Name + "|" + f.Size + "|" + f.Style + "|" + text;
+            if (inkCache.TryGetValue(key, out var r)) return r;
+            var sz = TextRenderer.MeasureText(text, f, Size.Empty, TextFormatFlags.NoPadding);
+            int w = sz.Width + 8, h = sz.Height + 8;
+            using (var bmp = new Bitmap(w, h))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.Clear(Color.White);
+                    TextRenderer.DrawText(g, text, f, new Point(4, 4), Color.Black, Color.White, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                }
+                int x0 = w, y0 = h, x1 = -1, y1 = -1;
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                        if (bmp.GetPixel(x, y).R < 200) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+                r = x1 < 0 ? new Rectangle(0, 0, sz.Width, sz.Height) : new Rectangle(x0 - 4, y0 - 4, x1 - x0 + 1, y1 - y0 + 1);
+            }
+            inkCache[key] = r;
+            return r;
+        }
+
+        private const int IconBtnPadX = 8, IconBtnGap = 5;
+
+        private int IconSizeFor(Font f) => f.Height - 2;
+
+        private int IconButtonWidth(string text, Font f)
+            => IconBtnPadX + IconSizeFor(f) + IconBtnGap + InkBounds(text, f).Width + IconBtnPadX;
+
+        /// <summary>왼쪽에 컬러 이모지 아이콘이 붙은 버튼 (좌우 여백 동일, 글자 실제 모양 기준 세로 가운데)</summary>
         private void DrawIconButton(Graphics g, Rectangle r, Image icon, string text, Font f, Color bg, Color fg, Color? border = null)
         {
             using (var b = new SolidBrush(bg)) FillRound(g, b, r, 3);
             using (var p = new Pen(border ?? Color.FromArgb(102, 102, 102))) DrawRound(g, p, r, 3);
-            int isz = Math.Min(f.Height, r.Height - 4);
-            int tw = TextRenderer.MeasureText(text, f, Size.Empty, TextFormatFlags.NoPadding).Width;
-            int total = isz + 4 + tw;
+            var ink = InkBounds(text, f);
+            int isz = Math.Min(IconSizeFor(f), r.Height - 6);
+            int total = isz + IconBtnGap + ink.Width;
             int sx = r.X + (r.Width - total) / 2;
-            Icons.Draw(g, icon, new Rectangle(sx, r.Y + (r.Height - isz) / 2, isz, isz));
-            TextRenderer.DrawText(g, text, f, new Rectangle(sx + isz + 4, r.Y, tw + 2, r.Height), fg,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+            int cy2 = r.Y * 2 + r.Height; // 가운데 y * 2 (반올림 오차 줄이기)
+            Icons.Draw(g, icon, new Rectangle(sx, (cy2 - isz) / 2, isz, isz));
+            int tx = sx + isz + IconBtnGap - ink.X;
+            int ty = (cy2 - ink.Height) / 2 - ink.Y;
+            TextRenderer.DrawText(g, text, f, new Point(tx, ty), fg, TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
         }
 
         /// <summary>둥근 체크박스 (체크 시 초록 배경 + 흰 체크 표시)</summary>
