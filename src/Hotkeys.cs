@@ -32,6 +32,12 @@ namespace FFTodo
         /// <summary>단축키 입력칸에서 키를 받는 중에는 동작하지 않게</summary>
         public static bool Suspended { get; set; }
 
+        /// <summary>
+        /// 입력칸이 키를 받는 중이면 여기로 조합을 넘긴다.
+        /// 다른 프로그램(또는 OverlayPlugin)이 RegisterHotKey 로 잡은 조합은 창에 키 입력이 오지 않으므로 훅에서 직접 받는다.
+        /// </summary>
+        public static HotkeyBox CaptureTarget { get; set; }
+
         /// <summary>UI 스레드에서 호출</summary>
         public static void Start(Control uiInvoker)
         {
@@ -69,7 +75,13 @@ namespace FFTodo
                     else if ((msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN) && !IsModifier(vk) && vk != heldVk)
                     {
                         heldVk = vk; // 키를 누르고 있는 동안 반복 실행 방지
-                        if (!Suspended) Dispatch(vk);
+                        var cap = CaptureTarget;
+                        if (cap != null && !cap.IsDisposed && cap.IsHandleCreated)
+                        {
+                            var combo = Combo(vk);
+                            cap.BeginInvoke((Action)(() => { try { cap.Take(combo); } catch { } }));
+                        }
+                        else if (!Suspended) Dispatch(vk);
                     }
                 }
             }
@@ -77,12 +89,18 @@ namespace FFTodo
             return CallNextHookEx(hook, nCode, wParam, lParam); // 항상 통과
         }
 
-        private static void Dispatch(int vk)
+        private static System.Windows.Forms.Keys Combo(int vk)
         {
             var combo = (System.Windows.Forms.Keys)vk;
             if (Down(0x11)) combo |= System.Windows.Forms.Keys.Control;
             if (Down(0x10)) combo |= System.Windows.Forms.Keys.Shift;
             if (Down(0x12)) combo |= System.Windows.Forms.Keys.Alt;
+            return combo;
+        }
+
+        private static void Dispatch(int vk)
+        {
+            var combo = Combo(vk);
             foreach (var kv in bindings)
             {
                 System.Windows.Forms.Keys k;
@@ -135,19 +153,38 @@ namespace FFTodo
             set { this.value = value; Text = HotkeyHook.Format(value); }
         }
 
-        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); HotkeyHook.Suspended = true; Text = "키를 누르세요…"; }
-        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); HotkeyHook.Suspended = false; Text = HotkeyHook.Format(value); }
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e); HotkeyHook.Suspended = true; HotkeyHook.CaptureTarget = this; Text = "키를 누르세요…";
+            ImeMode = ImeMode.Disable; // 한글 입력 상태여도 키가 그대로 들어오게
+        }
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e); HotkeyHook.Suspended = false;
+            if (HotkeyHook.CaptureTarget == this) HotkeyHook.CaptureTarget = null;
+            Text = HotkeyHook.Format(value);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (HotkeyHook.CaptureTarget == this) { HotkeyHook.CaptureTarget = null; HotkeyHook.Suspended = false; }
+            base.Dispose(disposing);
+        }
 
         protected override bool ProcessCmdKey(ref Message msg, System.Windows.Forms.Keys keyData)
         {
             // Tab, Enter, 방향키 등도 직접 받는다
             const int WM_KEYDOWN = 0x0100, WM_SYSKEYDOWN = 0x0104;
-            if (msg.Msg == WM_KEYDOWN || msg.Msg == WM_SYSKEYDOWN) { Take(keyData); return true; }
+            if (msg.Msg == WM_KEYDOWN || msg.Msg == WM_SYSKEYDOWN)
+            {
+                if (!HotkeyHook.Running) Take(keyData); // 훅이 있으면 훅에서 받음 (중복 방지)
+                return true;
+            }
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
-        private void Take(System.Windows.Forms.Keys keyData)
+        internal void Take(System.Windows.Forms.Keys keyData)
         {
+            if (!Focused) return;
             var code = keyData & System.Windows.Forms.Keys.KeyCode;
             if (HotkeyHook.IsModifier((int)code) || code == System.Windows.Forms.Keys.Menu) return; // 조합 키만 눌린 상태
             if (keyData == System.Windows.Forms.Keys.Back || keyData == System.Windows.Forms.Keys.Delete || keyData == System.Windows.Forms.Keys.Escape)
