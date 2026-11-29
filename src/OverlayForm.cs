@@ -31,7 +31,7 @@ namespace FFTodo
         static readonly Color CHover = Color.FromArgb(60, 60, 66);
         static readonly Color COrange = Color.FromArgb(255, 160, 60);
 
-        const int Pad = 8, HeaderH = 26, FooterH = 32, Grip = 14, FoldSize = 40;
+        const int Pad = 8, TopPad = 9, BottomPad = 9, HeaderH = 34, FooterH = 37, Grip = 12, FoldSize = 40;
 
         private readonly Store store;
         private readonly FateWatcher fate;
@@ -86,7 +86,6 @@ namespace FFTodo
             }
         }
         private bool alarmPanelVisible;
-        private string lastEtText = "";
         private bool shown = true;          // 호스트가 원하는 표시 여부 (설정 + 게임 활성 여부)
         private bool folding;               // 접기/펴기 애니메이션 중
         private Rectangle lastHoverRect = Rectangle.Empty;
@@ -402,7 +401,6 @@ namespace FFTodo
         {
             bool flashing = DateTime.Now < fateFlashUntil.AddSeconds(1) || fate.Active.Values.Any(f => f.IsNew) || (alarms != null && alarms.AnyRinging);
             if (alarmPanelVisible && Visible && !flashing) Invalidate(); // 남은 시간 갱신
-            else if (S.ShowEt && Visible && !flashing && EorzeaTime.Format(DateTime.Now) != lastEtText) Invalidate(); // ET 분 바뀜
             if (flashing || DateTime.Now.Second == 0)
             {
                 if (Visible) Invalidate();
@@ -426,8 +424,8 @@ namespace FFTodo
             int w = ClientSize.Width, h = ClientSize.Height;
 
             // --- 헤더 ---
-            foldBtnRect = new Rectangle(Pad, 5, 26, 18);
-            sliderRect = new Rectangle(w - Pad - 80, 5, 80, 18);
+            foldBtnRect = new Rectangle(Pad, TopPad, 26, 18);
+            sliderRect = new Rectangle(w - Pad - 80, TopPad, 80, 18);
             bool sliderHot = sliderRect.Contains(mouse) || drag == Drag.Slider;
             int sa = sliderHot ? 255 : 90;
             int ty = sliderRect.Y + sliderRect.Height / 2;
@@ -462,14 +460,8 @@ namespace FFTodo
             using (var p = new Pen(Color.FromArgb(sa, 90, 90, 90), 4)) g.DrawLine(p, sliderRect.X + 5, ty, sliderRect.Right - 5, ty);
             using (var b = new SolidBrush(Color.FromArgb(sa, CGold))) g.FillEllipse(b, thumbX - 6, ty - 6, 12, 12);
             bool flashOn = DateTime.Now < fateFlashUntil && DateTime.Now.Millisecond < 500;
-            if (!flashOn && S.ShowEt && !(DateTime.Now < fateFlashUntil))
-            {
-                lastEtText = EorzeaTime.Format(DateTime.Now);
-                TextRenderer.DrawText(g, "ET " + lastEtText, fSmall, new Rectangle(foldBtnRect.Right + 6, 4, sliderRect.X - foldBtnRect.Right - 8, 20),
-                    Color.FromArgb(170, 190, 220), TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
-            }
             if (flashOn)
-                TextRenderer.DrawText(g, flashText, fSmallBold, new Rectangle(foldBtnRect.Right + 6, 4, sliderRect.X - foldBtnRect.Right - 8, 20), COrange,
+                TextRenderer.DrawText(g, flashText, fSmallBold, new Rectangle(foldBtnRect.Right + 6, TopPad - 1, sliderRect.X - foldBtnRect.Right - 8, 20), COrange,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
 
             // 스크롤바
@@ -492,18 +484,22 @@ namespace FFTodo
             using (var p = new Pen(Color.FromArgb(85, 85, 85))) g.DrawLine(p, Pad, fy, w - Pad, fy);
             string status = "FF Todo v" + Updater.Current;
             if (fate.Active.Count > 0 && store.Cfg.Fate.Enabled) status += "  ·  돌발 " + fate.Active.Count;
-            TextRenderer.DrawText(g, status, fSmall, new Rectangle(Pad + 2, fy + 2, w / 2, FooterH - 4), CMuted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             int sbW = IconButtonWidth("목록 수정", fBtn);
-            settingsBtnRect = new Rectangle(w - Pad - Grip - sbW, fy + 6, sbW, FooterH - 11);
+            int sbH = Math.Max(21, fBtn.Height + 7);
+            settingsBtnRect = new Rectangle(w - Pad - sbW, h - BottomPad - sbH, sbW, sbH);
+            TextRenderer.DrawText(g, status, fSmall, new Rectangle(Pad + 2, settingsBtnRect.Y, settingsBtnRect.X - Pad - 8, sbH), CMuted, TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             DrawIconButton(g, settingsBtnRect, Icons.Gear, "목록 수정", fBtn, settingsBtnRect.Contains(mouse) ? Color.FromArgb(90, 90, 90) : Color.FromArgb(68, 68, 68), Color.FromArgb(220, 220, 220));
             hits.Add(new Hit { Rect = settingsBtnRect, Click = openSettings, Button = true });
 
             // 크기조절 그립
             gripRect = new Rectangle(w - Grip, h - Grip, Grip, Grip);
             if (!S.Locked)
-                using (var b = new SolidBrush(Color.FromArgb(110, 110, 110)))
-                    for (int i = 0; i < 3; i++) for (int j = 0; j <= i; j++)
-                            g.FillRectangle(b, w - 4 - j * 4, h - 4 - (2 - i + j) * 4 + 0, 2, 2);
+                using (var b = new SolidBrush(Color.FromArgb(95, 95, 95)))
+                {
+                    g.FillRectangle(b, w - 4, h - 4, 2, 2);
+                    g.FillRectangle(b, w - 7, h - 4, 2, 2);
+                    g.FillRectangle(b, w - 4, h - 7, 2, 2);
+                }
         }
 
         private Image GetIcon()
@@ -1158,7 +1154,7 @@ namespace FFTodo
             Capture = true;
 
             if (sliderRect.Contains(e.Location)) { drag = Drag.Slider; animTimer.Stop(); UpdateSlider(e.X); return; }
-            if (!S.Locked && gripRect.Contains(e.Location)) { drag = Drag.Resize; return; }
+            if (!S.Locked && gripRect.Contains(e.Location) && !settingsBtnRect.Contains(e.Location)) { drag = Drag.Resize; return; }
             if (scrollThumb != Rectangle.Empty && new Rectangle(scrollThumb.X - 4, scrollThumb.Y, scrollThumb.Width + 8, scrollThumb.Height).Contains(e.Location)) { drag = Drag.ScrollBar; return; }
             if (foldBtnRect.Contains(e.Location)) { pressedHit = new Hit { Rect = foldBtnRect, Click = () => SetFolded(true) }; return; }
 
@@ -1196,7 +1192,7 @@ namespace FFTodo
                     }
                     return;
             }
-            var c = (!S.Locked && gripRect.Contains(e.Location)) ? Cursors.SizeNWSE
+            var c = (!S.Locked && gripRect.Contains(e.Location) && !settingsBtnRect.Contains(e.Location)) ? Cursors.SizeNWSE
                    : (hits.Any(h => h.Rect.Contains(e.Location)) || foldBtnRect.Contains(e.Location)) ? Cursors.Hand
                    : Cursors.Default;
             if (Cursor != c) Cursor = c;

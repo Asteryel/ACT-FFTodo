@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -419,8 +419,6 @@ namespace FFTodo
 
             var chkProg = new CheckBox { Text = "카운터 진행바 표시", AutoSize = true, Checked = o.ShowProgress };
             chkProg.CheckedChanged += (s, e) => { o.ShowProgress = chkProg.Checked; Changed(); };
-            var chkEt = new CheckBox { Text = "에오르제아 시간(ET) 표시", AutoSize = true, Checked = o.ShowEt };
-            chkEt.CheckedChanged += (s, e) => { o.ShowEt = chkEt.Checked; Changed(); };
             var chkAnim = new CheckBox { Text = "접기/펴기 애니메이션 효과", AutoSize = true, Checked = o.Animation };
             chkAnim.CheckedChanged += (s, e) => { o.Animation = chkAnim.Checked; Changed(); };
 
@@ -454,7 +452,7 @@ namespace FFTodo
                 Text = "드래그: 이동 · 오른쪽 아래 모서리: 크기 조절\n전체 화면 모드에선 보이지 않습니다 (테두리 없는 창 사용)"
             };
 
-            flow.Controls.AddRange(new Control[] { chkVisible, chkFocus, chkLock, opRow, fsRow, chkProg, chkEt, chkAnim, afRow, iconRow, isRow, btnReset, note });
+            flow.Controls.AddRange(new Control[] { chkVisible, chkFocus, chkLock, opRow, fsRow, chkProg, chkAnim, afRow, iconRow, isRow, btnReset, note });
             foreach (Control c in flow.Controls) c.Margin = new Padding(c.Margin.Left, c.Margin.Top + 4, c.Margin.Right, c.Margin.Bottom);
             page.Controls.Add(flow);
             return page;
