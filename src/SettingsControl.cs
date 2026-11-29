@@ -15,6 +15,8 @@ namespace FFTodo
         void ResetOverlayPosition();
         void TestFateAlert();
         void TestForlornAlert();
+        bool HotkeyActive { get; }
+        string CutsceneStatus { get; }
     }
 
     /// <summary>ACT 플러그인 탭에 표시되는 설정/편집 화면. (일반 WinForms 라서 한글 입력 가능)</summary>
@@ -391,6 +393,23 @@ namespace FFTodo
         // ======================================================================
         //  탭: 오버레이 표시
         // ======================================================================
+        private CheckBox chkVisible;
+        private Label lblCut;
+
+        public void SetCutsceneStatus(string text)
+        {
+            if (lblCut != null && !lblCut.IsDisposed) lblCut.Text = "(" + text + ")";
+        }
+
+        /// <summary>단축키로 표시 상태가 바뀌었을 때 체크박스 동기화 (저장/적용은 이미 됨)</summary>
+        public void SyncOverlayVisible()
+        {
+            if (chkVisible == null || chkVisible.Checked == store.Cfg.Overlay.Visible) return;
+            syncing = true;
+            try { chkVisible.Checked = store.Cfg.Overlay.Visible; } finally { syncing = false; }
+        }
+        private bool syncing;
+
         private TabPage BuildOverlayPage()
         {
             var page = new TabPage("오버레이 표시") { Padding = new Padding(12), AutoScroll = true };
@@ -399,10 +418,15 @@ namespace FFTodo
 
             void Changed() { store.Save(); host.ApplyOverlay(); }
 
-            var chkVisible = new CheckBox { Text = "오버레이 표시", AutoSize = true, Checked = o.Visible };
-            chkVisible.CheckedChanged += (s, e) => { o.Visible = chkVisible.Checked; Changed(); };
+            chkVisible = new CheckBox { Text = "오버레이 표시", AutoSize = true, Checked = o.Visible };
+            chkVisible.CheckedChanged += (s, e) => { if (syncing) return; o.Visible = chkVisible.Checked; Changed(); };
             var chkFocus = new CheckBox { Text = "게임 창이 활성일 때만 표시", AutoSize = true, Checked = o.HideWhenGameInactive };
             chkFocus.CheckedChanged += (s, e) => { o.HideWhenGameInactive = chkFocus.Checked; Changed(); };
+            var cutRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+            var chkCut = new CheckBox { Text = "컷신 중 숨기기", AutoSize = true, Checked = o.HideInCutscene, Margin = new Padding(3, 3, 3, 0) };
+            chkCut.CheckedChanged += (s, e) => { o.HideInCutscene = chkCut.Checked; Changed(); };
+            lblCut = new Label { AutoSize = true, ForeColor = Color.DimGray, Margin = new Padding(6, 6, 0, 0), Text = "(" + host.CutsceneStatus + ")" };
+            cutRow.Controls.Add(chkCut); cutRow.Controls.Add(lblCut);
             var chkLock = new CheckBox { Text = "오버레이 위치/크기 잠금", AutoSize = true, Checked = o.Locked };
             chkLock.CheckedChanged += (s, e) => { o.Locked = chkLock.Checked; Changed(); };
 
@@ -444,6 +468,22 @@ namespace FFTodo
             nudIcon.ValueChanged += (s, e) => { o.IconSize = (int)nudIcon.Value; Changed(); };
             isRow.Controls.Add(nudIcon); isRow.Controls.Add(new Label { Text = "px", AutoSize = true, Margin = new Padding(4, 6, 0, 0) });
 
+            var hkHead = new Label { Text = "단축키", AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(3, 14, 3, 0) };
+            var hkRow1 = Row("표시 / 숨기기");
+            var hkToggle = new HotkeyBox { Value = (System.Windows.Forms.Keys)o.HotkeyToggle };
+            hkToggle.ValueChanged += (s, e) => { o.HotkeyToggle = (int)hkToggle.Value; store.Save(); };
+            hkRow1.Controls.Add(hkToggle);
+            var hkRow2 = Row("접기 / 펴기");
+            var hkFold = new HotkeyBox { Value = (System.Windows.Forms.Keys)o.HotkeyFold };
+            hkFold.ValueChanged += (s, e) => { o.HotkeyFold = (int)hkFold.Value; store.Save(); };
+            hkRow2.Controls.Add(hkFold);
+            var hkNote = new Label
+            {
+                AutoSize = true, ForeColor = Color.DimGray, MaximumSize = new Size(640, 0), Margin = new Padding(3, 2, 3, 0),
+                Text = "칸을 클릭하고 조합을 누르세요 (지우기: Backspace). 오버레이 플러그인과 같은 키를 써도 함께 동작합니다.\n"
+                     + "채팅 중에도 눌리므로 Ctrl/Alt 조합을 권장합니다." + (host.HotkeyActive ? "" : "\n※ 단축키 훅을 시작하지 못했습니다.")
+            };
+
             var btnReset = TaskListEditor.MkBtn("오버레이 위치/크기 초기화", (s, e) => host.ResetOverlayPosition());
 
             var note = new Label
@@ -452,7 +492,7 @@ namespace FFTodo
                 Text = "드래그: 이동 · 오른쪽 아래 모서리: 크기 조절\n전체 화면 모드에선 보이지 않습니다 (테두리 없는 창 사용)"
             };
 
-            flow.Controls.AddRange(new Control[] { chkVisible, chkFocus, chkLock, opRow, fsRow, chkProg, chkAnim, afRow, iconRow, isRow, btnReset, note });
+            flow.Controls.AddRange(new Control[] { chkVisible, chkFocus, cutRow, chkLock, opRow, fsRow, chkProg, chkAnim, afRow, iconRow, isRow, hkHead, hkRow1, hkRow2, hkNote, btnReset, note });
             foreach (Control c in flow.Controls) c.Margin = new Padding(c.Margin.Left, c.Margin.Top + 4, c.Margin.Right, c.Margin.Bottom);
             page.Controls.Add(flow);
             return page;
@@ -767,6 +807,8 @@ namespace FFTodo
                     "[돌발]  새 돌발 · 희망 잃은 소녀 출현 알림 (OverlayPlugin 필요)",
                     "",
                     "오버레이:  [－] 접기 · 아이콘 클릭 펼치기 · 드래그 이동",
+                    "단축키:  오버레이 표시 탭에서 표시/숨기기 · 접기/펴기 지정 (오버레이 플러그인과 같은 키 가능)",
+                    "컷신:  컷신 중 자동 숨김 (OverlayPlugin 필요) · 안 풀리면 표시/숨기기 단축키로 해제",
                     "예전 HTML 오버레이 데이터는 [백업 / 복원]에서 가져오기",
                 })
             };

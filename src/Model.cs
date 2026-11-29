@@ -79,6 +79,11 @@ namespace FFTodo
         public int IconSize { get; set; } = 40;
         /// <summary>게임(또는 ACT) 창이 활성화되어 있을 때만 오버레이 표시</summary>
         public bool HideWhenGameInactive { get; set; } = true;
+        /// <summary>전역 단축키 (System.Windows.Forms.Keys 값, 0 = 없음)</summary>
+        public int HotkeyToggle { get; set; } = 0;
+        public int HotkeyFold { get; set; } = 0;
+        /// <summary>컷신 중 숨기기 (OverlayPlugin 필요)</summary>
+        public bool HideInCutscene { get; set; } = true;
     }
 
     public class FateSettings

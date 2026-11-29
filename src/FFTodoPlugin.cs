@@ -22,6 +22,7 @@ namespace FFTodo
         private Timer alarmTimer;
         private AlarmEngine alarms;
         private UpdateController updater;
+        private CutsceneWatcher cutscene;
 
         private string GetPluginPath()
         {
@@ -58,8 +59,21 @@ namespace FFTodo
             alarmTimer = new Timer { Interval = 250 };
             alarmTimer.Tick += (s, e) => { try { alarms.Tick(); } catch { } };
             alarmTimer.Start();
+            // 전역 단축키 (키를 가로채지 않으므로 OverlayPlugin 과 같은 키를 써도 함께 동작)
+            try { HotkeyHook.Start(ActGlobals.oFormActMain); } catch { }
+            HotkeyHook.Register("toggle", () => (System.Windows.Forms.Keys)store.Cfg.Overlay.HotkeyToggle, ToggleOverlay);
+            HotkeyHook.Register("fold", () => (System.Windows.Forms.Keys)store.Cfg.Overlay.HotkeyFold, () =>
+            {
+                if (overlay == null || overlay.IsDisposed) return;
+                if (!store.Cfg.Overlay.Visible) { ToggleOverlay(); return; }
+                overlay.SetFolded(!store.Cfg.Overlay.Folded);
+            });
             settings = new SettingsControl(store, fate, this);
             settings.AttachAlarms(alarms);
+            cutscene = new CutsceneWatcher();
+            cutscene.Changed += () => { UpdateShown(); settings?.SetCutsceneStatus(CutsceneStatus); };
+            cutscene.Start(ActGlobals.oFormActMain);
+            settings.SetCutsceneStatus(CutsceneStatus);
             page.Controls.Add(settings);
 
             ApplyOverlay();
@@ -98,6 +112,8 @@ namespace FFTodo
             updateTimer?.Stop(); updateTimer?.Dispose();
             alarmTimer?.Stop(); alarmTimer?.Dispose();
             GameFocus.StopHook();
+            HotkeyHook.Stop();
+            cutscene?.Stop();
             try { store?.Save(); } catch { }
             if (overlay != null && !overlay.IsDisposed) { overlay.Close(); overlay.Dispose(); }
             try { alert?.Dispose(); } catch { }
@@ -174,7 +190,7 @@ namespace FFTodo
         {
             if (overlay == null || overlay.IsDisposed) return;
             var o = store.Cfg.Overlay;
-            bool show = o.Visible;
+            bool show = o.Visible && !(o.HideInCutscene && cutscene != null && cutscene.InCutscene);
             if (show && o.HideWhenGameInactive)
             {
                 // 창 전환 도중 '포그라운드 창 없음' 순간은 이전 상태 유지 (깜빡임 방지)
@@ -185,7 +201,28 @@ namespace FFTodo
             overlay.SetShown(show);
         }
 
+        private void ToggleOverlay()
+        {
+            var o = store.Cfg.Overlay;
+            // 컷신 숨김 중에 누르면 '보이기' (감지가 꼬였을 때 직접 풀 수 있게)
+            if (o.HideInCutscene && cutscene != null && cutscene.InCutscene)
+            {
+                cutscene.Clear();
+                if (!o.Visible) o.Visible = true;
+                store.Save(); ApplyOverlay(); settings?.SyncOverlayVisible();
+                return;
+            }
+            o.Visible = !o.Visible;
+            store.Save();
+            ApplyOverlay();
+            settings?.SyncOverlayVisible();
+            if (status != null) status.Text = "FF Todo: 오버레이 " + (o.Visible ? "표시" : "숨김");
+        }
+
         // ---------------- IPluginHost ----------------
+        public bool HotkeyActive => HotkeyHook.Running;
+        public string CutsceneStatus => cutscene == null ? "" : cutscene.StatusText + (cutscene.InCutscene ? " · 지금 컷신 중" : "");
+
         public void ApplyOverlay()
         {
             if (overlay == null || overlay.IsDisposed) return;
